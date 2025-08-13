@@ -13,12 +13,14 @@
 10. [Account Management Endpoints](#account-management-endpoints)
 11. [Error Responses](#error-responses)
 12. [Role-Based Access Control](#role-based-access-control)
+13. [Deployment Information](#deployment-information)
 
 ---
 
 ## Base URL & Authentication
 
-**Base URL:** `http://localhost:5000`
+**Development URL:** `http://localhost:5000`
+**Production URL:** `https://your-app-name.vercel.app`
 
 **Authentication:** Most endpoints require JWT authentication. Include the token in the Authorization header:
 ```
@@ -37,7 +39,8 @@ Check if the API is running.
 {
   "status": "OK",
   "message": "Crackers E-commerce API is running",
-  "timestamp": "2025-08-13T11:35:18.826Z"
+  "timestamp": "2025-08-13T11:35:18.826Z",
+  "environment": "production"
 }
 ```
 
@@ -973,7 +976,7 @@ Get all users with filtering.
 
 1. **Register a new customer:**
 ```bash
-curl -X POST http://localhost:5000/api/auth/register \
+curl -X POST https://your-app-name.vercel.app/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testcustomer",
@@ -989,7 +992,7 @@ curl -X POST http://localhost:5000/api/auth/register \
 
 2. **Login:**
 ```bash
-curl -X POST http://localhost:5000/api/auth/login \
+curl -X POST https://your-app-name.vercel.app/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testcustomer",
@@ -999,14 +1002,14 @@ curl -X POST http://localhost:5000/api/auth/login \
 
 3. **Get products (with token):**
 ```bash
-curl -X GET http://localhost:5000/api/products \
+curl -X GET https://your-app-name.vercel.app/api/products \
   -H "Authorization: Bearer YOUR_TOKEN_HERE"
 ```
 
 ### Using Postman
 
 1. Import the collection
-2. Set the base URL to `http://localhost:5000`
+2. Set the base URL to `https://your-app-name.vercel.app`
 3. Use the login endpoint to get a token
 4. Set the token in the Authorization header for subsequent requests
 
@@ -1014,13 +1017,20 @@ curl -X GET http://localhost:5000/api/products \
 
 ## Environment Variables
 
-Create a `.env` file in the root directory:
-
+### Development (.env file):
 ```env
 MONGODB_URI=mongodb://localhost:27017/crackers_db
 JWT_SECRET=your-super-secret-jwt-key
 PORT=5000
 NODE_ENV=development
+```
+
+### Production (Vercel Environment Variables):
+```env
+MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/crackers_db?retryWrites=true&w=majority
+JWT_SECRET=your-super-secret-jwt-key-minimum-32-characters
+NODE_ENV=production
+FRONTEND_URL=https://your-frontend-domain.vercel.app
 ```
 
 ---
@@ -1037,4 +1047,30 @@ The API uses the following MongoDB collections:
 
 ---
 
-This documentation covers all the endpoints available in your Crackers E-commerce Backend API. Each endpoint includes request/response examples and proper authentication requirements.
+## Deployment Information
+
+### Vercel Deployment
+This API is configured for deployment on Vercel. See `VERCEL_DEPLOYMENT.md` for detailed deployment instructions.
+
+### Key Configuration Files:
+- `vercel.json` - Vercel deployment configuration
+- `package.json` - Updated with Vercel scripts and Node.js engine requirements
+- `index.js` - Enhanced with Vercel-compatible settings
+
+### Production Features:
+- Rate limiting (100 requests per 15 minutes per IP)
+- Security headers with Helmet
+- CORS configuration for production domains
+- Graceful shutdown handling
+- Environment-based error responses
+- MongoDB Atlas integration ready
+
+### Monitoring:
+- Health check endpoint: `/health`
+- API information endpoint: `/`
+- Comprehensive error logging
+- Request/response monitoring
+
+---
+
+This documentation covers all the endpoints available in your Crackers E-commerce Backend API. Each endpoint includes request/response examples and proper authentication requirements. The API is production-ready and optimized for Vercel deployment.

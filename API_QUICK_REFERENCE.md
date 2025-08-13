@@ -1,6 +1,8 @@
 # API Quick Reference Guide
 
-## Base URL: `http://localhost:5000`
+## Base URL: 
+**Development:** `http://localhost:5000`
+**Production:** `https://your-app-name.vercel.app`
 
 ---
 
@@ -199,7 +201,7 @@ Authorization: Bearer <your-jwt-token>
 
 ### Register Customer
 ```bash
-curl -X POST http://localhost:5000/api/auth/register \
+curl -X POST https://your-app-name.vercel.app/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testuser",
@@ -215,7 +217,7 @@ curl -X POST http://localhost:5000/api/auth/register \
 
 ### Login
 ```bash
-curl -X POST http://localhost:5000/api/auth/login \
+curl -X POST https://your-app-name.vercel.app/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testuser",
@@ -225,13 +227,18 @@ curl -X POST http://localhost:5000/api/auth/login \
 
 ### Get Products
 ```bash
-curl -X GET "http://localhost:5000/api/products?category=rockets&sort=price_asc"
+curl -X GET "https://your-app-name.vercel.app/api/products?category=rockets&sort=price_asc"
 ```
 
 ### Get Products (with auth)
 ```bash
-curl -X GET http://localhost:5000/api/products \
+curl -X GET https://your-app-name.vercel.app/api/products \
   -H "Authorization: Bearer YOUR_TOKEN_HERE"
+```
+
+### Health Check
+```bash
+curl -X GET https://your-app-name.vercel.app/health
 ```
 
 ---
@@ -263,6 +270,39 @@ curl -X GET http://localhost:5000/api/products \
   "total": 50
 }
 ```
+
+---
+
+## 🚀 Deployment Information
+
+### Vercel Configuration
+- **vercel.json** - Deployment configuration
+- **package.json** - Updated with Vercel scripts
+- **index.js** - Vercel-compatible server setup
+
+### Environment Variables (Production)
+```
+MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/crackers_db?retryWrites=true&w=majority
+JWT_SECRET=your-super-secret-jwt-key-minimum-32-characters
+NODE_ENV=production
+FRONTEND_URL=https://your-frontend-domain.vercel.app
+```
+
+### Production Features
+- Rate limiting (100 requests/15min per IP)
+- Security headers with Helmet
+- CORS configuration for production
+- Graceful shutdown handling
+- MongoDB Atlas integration ready
+
+### Deployment Steps
+1. Set up MongoDB Atlas
+2. Configure Vercel environment variables
+3. Deploy using Vercel CLI or Dashboard
+4. Update CORS origins for your frontend
+5. Test all endpoints
+
+For detailed deployment instructions, see `VERCEL_DEPLOYMENT.md`.
 
 ---
 
