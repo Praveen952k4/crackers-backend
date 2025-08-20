@@ -1,0 +1,247 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  customer
+  supplier
+  admin
+  transporter
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  packed
+  dispatched
+  delivered
+  cancelled
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+}
+
+enum DeliveryStatus {
+  assigned
+  in_transit
+  delivered
+  cancelled
+}
+
+enum CouponDiscountType {
+  fixed
+  percentage
+}
+
+enum ContactStatus {
+  new
+  read
+  replied
+  closed
+}
+
+model User {
+  id             String   @id @default(uuid())
+  username       String   @unique
+  email          String   @unique
+  password       String
+  role           Role
+  isBlacklisted  Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  accountInfo    Json?
+  supplierInfo   Json?
+  transporterInfo Json?
+  addresses      Json?    // store array of addresses
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  createdProducts Product[]      @relation("UserCreatedProducts")
+  ordersCustomer  Order[]        @relation("OrderCustomer")
+  ordersSupplier  Order[]        @relation("OrderSupplier")
+  deliveriesAssigned Delivery[]  @relation("DeliveryAssignedTransporter")
+  supplierPrices  SupplierPrice[]
+  contactsReplied Contact[]      @relation("ContactRepliedBy")
+  couponsCreated  Coupon[]       @relation("CouponCreatedBy")
+  customer        Customer?
+  otpCodes        OtpCode[]      // <--- ADD THIS
+  suppliedOrderItems OrderItem[] @relation("OrderItemSupplier") // <--- ADD THIS
+}
+
+
+model Customer {
+  userId          String  @id
+  user            User    @relation(fields: [userId], references: [id])
+  legalName       String?
+  dateOfBirth     DateTime?
+  aadhaarHash     String? @unique
+  aadhaarLast4    String? @db.VarChar(4)
+  aadhaarRef      String?
+  kycStatus       String? // unverified|pending|verified|rejected (keep simple string)
+  kycVerifiedAt   DateTime?
+  kycProvider     String?
+  kycMeta         Json?
+  phoneVerifiedAt DateTime?
+  emailVerifiedAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model OtpCode {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  channel      String
+  destination  String
+  codeHash     String
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attemptCount Int      @default(0)
+  requestIp    String?
+  requestId    String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+
+model Product {
+  id           String   @id @default(uuid())
+  name         String
+  category     String
+  description  String?
+  originalMRP  Float
+  isActive     Boolean  @default(true)
+  image        String?
+  youtubeUrl   String?
+  stock        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdById  String?
+  createdBy    User?    @relation("UserCreatedProducts", fields: [createdById], references: [id])
+
+  supplierPrices SupplierPrice[]
+  orderItems     OrderItem[]
+}
+
+model SupplierPrice {
+  id              String   @id @default(uuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  supplierUserId  String
+  supplier        User     @relation(fields: [supplierUserId], references: [id])
+  price           Float
+  shopName        String?
+  activeYears     Int?
+  brandsProvided  String[]
+  isAvailable     Boolean  @default(true)
+
+  @@unique([productId, supplierUserId])
+}
+
+model Order {
+  id               String   @id @default(uuid())
+  orderCode        String   @unique
+  customerUserId   String
+  customer         User     @relation("OrderCustomer", fields: [customerUserId], references: [id])
+  selectedSupplierUserId String
+  selectedSupplier User    @relation("OrderSupplier", fields: [selectedSupplierUserId], references: [id])
+
+  customerDetails  Json
+  subtotal         Float
+  discount         Float    @default(0)
+  couponCode       String?
+  totalAmount      Float
+  status           OrderStatus   @default(pending)
+  paymentStatus    PaymentStatus @default(pending)
+  notes            String?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  items            OrderItem[]
+  delivery         Delivery?
+}
+
+model OrderItem {
+  id              String   @id @default(uuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id])
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  supplierUserId  String
+  supplier        User     @relation("OrderItemSupplier", fields: [supplierUserId], references: [id])
+  quantity        Int
+  price           Float
+}
+
+
+model Delivery {
+  id                    String   @id @default(uuid())
+  orderId               String   @unique
+  order                 Order    @relation(fields: [orderId], references: [id])
+  vehicleName           String
+  vehicleNumber         String
+  driverContactNumber   String
+  cleanerContactNumber  String?
+  numberOfCartons       Int
+  destination           String
+  pickupPoint           String
+  customerName          String
+  customerContactNumber String
+  status                DeliveryStatus @default(assigned)
+  assignedTransporterUserId String?
+  assignedTransporter   User?   @relation("DeliveryAssignedTransporter", fields: [assignedTransporterUserId], references: [id])
+  assignedDate          DateTime @default(now())
+  deliveryDate          DateTime?
+  notes                 String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model Coupon {
+  id            String   @id @default(uuid())
+  code          String   @unique
+  discountType  CouponDiscountType
+  discountValue Float
+  minOrderAmount Float   @default(0)
+  maxDiscount   Float?
+  startDate     DateTime
+  endDate       DateTime
+  isActive      Boolean  @default(true)
+  usageLimit    Int      @default(-1)
+  usedCount     Int      @default(0)
+  createdById   String?
+  createdBy     User?    @relation("CouponCreatedBy", fields: [createdById], references: [id])
+  description   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Contact {
+  id         String   @id @default(uuid())
+  name       String
+  email      String
+  subject    String
+  message    String
+  status     ContactStatus @default(new)
+  isResolved Boolean  @default(false)
+  adminNotes String?
+  repliedAt  DateTime?
+  repliedById String?
+  repliedBy   User?    @relation("ContactRepliedBy", fields: [repliedById], references: [id])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+

@@ -4,11 +4,14 @@
   "description": "Comprehensive Crackers E-commerce Backend API",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest",
     "dev": "nodemon index.js",
     "start": "node index.js",
-    "build": "echo 'No build step required'",
-    "vercel-build": "echo 'Vercel build completed'"
+    "build": "prisma generate",
+    "vercel-build": "prisma generate",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:studio": "prisma studio"
   },
   "keywords": ["crackers", "ecommerce", "fireworks", "api", "nodejs", "express", "mongodb", "vercel"],
   "author": "",
@@ -22,10 +25,13 @@
     "dotenv": "^17.2.1",
     "express": "^4.18.2",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.17.1",
+    "@prisma/client": "^5.18.0",
     "nodemon": "^3.1.10",
     "express-rate-limit": "^7.1.5",
     "helmet": "^7.1.0",
     "express-validator": "^7.0.1"
+  },
+  "devDependencies": {
+    "prisma": "^5.18.0"
   }
 }

@@ -1,5 +1,5 @@
 const express = require('express');
-const Contact = require('../models/Contact');
+const { prisma } = require('../lib/prisma');
 
 const router = express.Router();
 
@@ -19,14 +19,9 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'Invalid email format' });
     }
     
-    const contact = new Contact({
-      name,
-      email,
-      subject,
-      message
+    await prisma.contact.create({
+      data: { name, email, subject, message }
     });
-    
-    await contact.save();
     
     res.status(201).json({ 
       message: 'Contact form submitted successfully. We will get back to you soon!' 

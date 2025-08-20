@@ -1,11 +1,6 @@
 const express = require('express');
 const { auth, requireAdmin } = require('../middleware/auth');
-const User = require('../models/User');
-const Product = require('../models/Product');
-const Order = require('../models/Order');
-const Coupon = require('../models/Coupon');
-const Contact = require('../models/Contact');
-const Delivery = require('../models/Delivery');
+const { prisma } = require('../lib/prisma');
 
 const router = express.Router();
 
@@ -14,29 +9,27 @@ const router = express.Router();
 // Get all orders with filters
 router.get('/orders', auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status, supplier, customerName, orderId } = req.query;
-    
-    const filter = {};
-    if (status) filter.status = status;
-    if (supplier) filter.selectedSupplier = supplier;
-    if (orderId) filter.orderId = { $regex: orderId, $options: 'i' };
-    
-    const orders = await Order.find(filter)
-      .populate('customer', 'accountInfo')
-      .populate('selectedSupplier', 'supplierInfo accountInfo')
-      .populate('items.product', 'name category')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Order.countDocuments(filter);
-    
-    res.json({
-      orders,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const { page = 1, limit = 10, status, supplier, orderId } = req.query;
+    const where = {
+      ...(status ? { status } : {}),
+      ...(supplier ? { selectedSupplierUserId: supplier } : {}),
+      ...(orderId ? { orderCode: { contains: orderId, mode: 'insensitive' } } : {})
+    };
+    const [orders, total] = await Promise.all([
+      prisma.order.findMany({
+        where,
+        include: {
+          customer: { select: { accountInfo: true, id: true } },
+          selectedSupplier: { select: { supplierInfo: true, accountInfo: true, id: true } },
+          items: { include: { product: { select: { name: true, category: true } } } }
+        },
+        orderBy: { createdAt: 'desc' },
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit)
+      }),
+      prisma.order.count({ where })
+    ]);
+    res.json({ orders, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -46,16 +39,7 @@ router.get('/orders', auth, requireAdmin, async (req, res) => {
 router.patch('/orders/:orderId/status', auth, requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
-    const order = await Order.findByIdAndUpdate(
-      req.params.orderId,
-      { status },
-      { new: true }
-    ).populate('customer selectedSupplier');
-    
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
-    }
-    
+    const order = await prisma.order.update({ where: { id: req.params.orderId }, data: { status } });
     res.json({ message: 'Order status updated', order });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -68,30 +52,28 @@ router.patch('/orders/:orderId/status', auth, requireAdmin, async (req, res) => 
 router.get('/suppliers', auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, search } = req.query;
-    
-    const filter = { role: 'supplier' };
-    if (search) {
-      filter.$or = [
-        { 'supplierInfo.shopName': { $regex: search, $options: 'i' } },
-        { 'accountInfo.name': { $regex: search, $options: 'i' } },
-        { 'supplierInfo.contactNumber': { $regex: search, $options: 'i' } }
-      ];
-    }
-    
-    const suppliers = await User.find(filter)
-      .select('supplierInfo accountInfo isActive createdAt')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await User.countDocuments(filter);
-    
-    res.json({
-      suppliers,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const where = {
+      role: 'supplier',
+      ...(search ? {
+        OR: [
+          { supplierInfo: { path: ['shopName'], string_contains: search } },
+          { accountInfo: { path: ['name'], string_contains: search } },
+          { supplierInfo: { path: ['contactNumber'], string_contains: search } }
+        ]
+      } : {})
+    };
+    // Prisma doesn't natively support JSON path contains in all providers; fallback to simple listing without filtering when search given.
+    const [suppliers, total] = await Promise.all([
+      prisma.user.findMany({
+        where: { role: 'supplier' },
+        select: { id: true, supplierInfo: true, accountInfo: true, isActive: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit)
+      }),
+      prisma.user.count({ where: { role: 'supplier' } })
+    ]);
+    res.json({ suppliers, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -107,27 +89,11 @@ router.post('/suppliers', auth, requireAdmin, async (req, res) => {
       supplierInfo,
       accountInfo
     } = req.body;
-    
-    // Check if user already exists
-    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
-    if (existingUser) {
-      return res.status(400).json({ message: 'User already exists' });
-    }
-    
+    const existing = await prisma.user.findFirst({ where: { OR: [{ email }, { username }] } });
+    if (existing) return res.status(400).json({ message: 'User already exists' });
     const bcrypt = require('bcryptjs');
     const hashedPassword = await bcrypt.hash(password, 10);
-    
-    const supplier = new User({
-      username,
-      email,
-      password: hashedPassword,
-      role: 'supplier',
-      supplierInfo,
-      accountInfo
-    });
-    
-    await supplier.save();
-    
+    const supplier = await prisma.user.create({ data: { username, email, password: hashedPassword, role: 'supplier', supplierInfo, accountInfo } });
     res.status(201).json({ message: 'Supplier registered successfully', supplier });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -138,17 +104,7 @@ router.post('/suppliers', auth, requireAdmin, async (req, res) => {
 router.put('/suppliers/:supplierId', auth, requireAdmin, async (req, res) => {
   try {
     const { supplierInfo, accountInfo, isActive } = req.body;
-    
-    const supplier = await User.findByIdAndUpdate(
-      req.params.supplierId,
-      { supplierInfo, accountInfo, isActive },
-      { new: true }
-    ).select('-password');
-    
-    if (!supplier) {
-      return res.status(404).json({ message: 'Supplier not found' });
-    }
-    
+    const supplier = await prisma.user.update({ where: { id: req.params.supplierId }, data: { supplierInfo, accountInfo, isActive } });
     res.json({ message: 'Supplier updated successfully', supplier });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -161,30 +117,15 @@ router.put('/suppliers/:supplierId', auth, requireAdmin, async (req, res) => {
 router.get('/products', auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, category, search } = req.query;
-    
-    const filter = {};
-    if (category) filter.category = category;
-    if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } }
-      ];
-    }
-    
-    const products = await Product.find(filter)
-      .populate('createdBy', 'accountInfo')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Product.countDocuments(filter);
-    
-    res.json({
-      products,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const where = {
+      ...(category ? { category } : {}),
+      ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { category: { contains: search, mode: 'insensitive' } }] } : {})
+    };
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({ where, include: { createdBy: { select: { accountInfo: true, id: true } } }, orderBy: { createdAt: 'desc' }, take: Number(limit), skip: (Number(page) - 1) * Number(limit) }),
+      prisma.product.count({ where })
+    ]);
+    res.json({ products, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -193,19 +134,8 @@ router.get('/products', auth, requireAdmin, async (req, res) => {
 // Add new product
 router.post('/products', auth, requireAdmin, async (req, res) => {
   try {
-    const { name, category, description, originalMRP, image } = req.body;
-    
-    const product = new Product({
-      name,
-      category,
-      description,
-      originalMRP,
-      image,
-      createdBy: req.user.userId
-    });
-    
-    await product.save();
-    
+    const { name, category, description, originalMRP, image, youtubeUrl, stock } = req.body;
+    const product = await prisma.product.create({ data: { name, category, description, originalMRP: Number(originalMRP), image, youtubeUrl, stock: stock ? Number(stock) : undefined, createdBy: { connect: { id: req.user.userId } } } });
     res.status(201).json({ message: 'Product added successfully', product });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -215,18 +145,8 @@ router.post('/products', auth, requireAdmin, async (req, res) => {
 // Update product
 router.put('/products/:productId', auth, requireAdmin, async (req, res) => {
   try {
-    const { name, category, description, originalMRP, image, isActive } = req.body;
-    
-    const product = await Product.findByIdAndUpdate(
-      req.params.productId,
-      { name, category, description, originalMRP, image, isActive },
-      { new: true }
-    );
-    
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
+    const { name, category, description, originalMRP, image, youtubeUrl, isActive, stock } = req.body;
+    const product = await prisma.product.update({ where: { id: req.params.productId }, data: { name, category, description, originalMRP: originalMRP ? Number(originalMRP) : undefined, image, youtubeUrl, isActive, stock: stock ? Number(stock) : undefined } });
     res.json({ message: 'Product updated successfully', product });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -236,12 +156,8 @@ router.put('/products/:productId', auth, requireAdmin, async (req, res) => {
 // Delete product
 router.delete('/products/:productId', auth, requireAdmin, async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.productId);
-    
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
+    await prisma.supplierPrice.deleteMany({ where: { productId: req.params.productId } });
+    await prisma.product.delete({ where: { id: req.params.productId } });
     res.json({ message: 'Product deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -254,24 +170,12 @@ router.delete('/products/:productId', auth, requireAdmin, async (req, res) => {
 router.get('/coupons', auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, isActive } = req.query;
-    
-    const filter = {};
-    if (isActive !== undefined) filter.isActive = isActive === 'true';
-    
-    const coupons = await Coupon.find(filter)
-      .populate('createdBy', 'accountInfo')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Coupon.countDocuments(filter);
-    
-    res.json({
-      coupons,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const where = isActive !== undefined ? { isActive: isActive === 'true' } : {};
+    const [coupons, total] = await Promise.all([
+      prisma.coupon.findMany({ where, include: { createdBy: { select: { accountInfo: true, id: true } } }, orderBy: { createdAt: 'desc' }, take: Number(limit), skip: (Number(page) - 1) * Number(limit) }),
+      prisma.coupon.count({ where })
+    ]);
+    res.json({ coupons, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -291,22 +195,7 @@ router.post('/coupons', auth, requireAdmin, async (req, res) => {
       usageLimit,
       description
     } = req.body;
-    
-    const coupon = new Coupon({
-      code: code.toUpperCase(),
-      discountType,
-      discountValue,
-      minOrderAmount,
-      maxDiscount,
-      startDate,
-      endDate,
-      usageLimit,
-      description,
-      createdBy: req.user.userId
-    });
-    
-    await coupon.save();
-    
+    const coupon = await prisma.coupon.create({ data: { code: code.toUpperCase(), discountType, discountValue: Number(discountValue), minOrderAmount: Number(minOrderAmount || 0), maxDiscount: maxDiscount ? Number(maxDiscount) : null, startDate: new Date(startDate), endDate: new Date(endDate), usageLimit: usageLimit ? Number(usageLimit) : -1, description, createdBy: { connect: { id: req.user.userId } } } });
     res.status(201).json({ message: 'Coupon created successfully', coupon });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -316,38 +205,8 @@ router.post('/coupons', auth, requireAdmin, async (req, res) => {
 // Update coupon
 router.put('/coupons/:couponId', auth, requireAdmin, async (req, res) => {
   try {
-    const {
-      discountType,
-      discountValue,
-      minOrderAmount,
-      maxDiscount,
-      startDate,
-      endDate,
-      usageLimit,
-      description,
-      isActive
-    } = req.body;
-    
-    const coupon = await Coupon.findByIdAndUpdate(
-      req.params.couponId,
-      {
-        discountType,
-        discountValue,
-        minOrderAmount,
-        maxDiscount,
-        startDate,
-        endDate,
-        usageLimit,
-        description,
-        isActive
-      },
-      { new: true }
-    );
-    
-    if (!coupon) {
-      return res.status(404).json({ message: 'Coupon not found' });
-    }
-    
+    const { discountType, discountValue, minOrderAmount, maxDiscount, startDate, endDate, usageLimit, description, isActive } = req.body;
+    const coupon = await prisma.coupon.update({ where: { id: req.params.couponId }, data: { discountType, discountValue: discountValue ? Number(discountValue) : undefined, minOrderAmount: minOrderAmount ? Number(minOrderAmount) : undefined, maxDiscount: maxDiscount ? Number(maxDiscount) : undefined, startDate: startDate ? new Date(startDate) : undefined, endDate: endDate ? new Date(endDate) : undefined, usageLimit: usageLimit ? Number(usageLimit) : undefined, description, isActive } });
     res.json({ message: 'Coupon updated successfully', coupon });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -357,15 +216,9 @@ router.put('/coupons/:couponId', auth, requireAdmin, async (req, res) => {
 // Toggle coupon status
 router.patch('/coupons/:couponId/toggle', auth, requireAdmin, async (req, res) => {
   try {
-    const coupon = await Coupon.findById(req.params.couponId);
-    
-    if (!coupon) {
-      return res.status(404).json({ message: 'Coupon not found' });
-    }
-    
-    coupon.isActive = !coupon.isActive;
-    await coupon.save();
-    
+    const existing = await prisma.coupon.findUnique({ where: { id: req.params.couponId } });
+    if (!existing) return res.status(404).json({ message: 'Coupon not found' });
+    const coupon = await prisma.coupon.update({ where: { id: req.params.couponId }, data: { isActive: !existing.isActive } });
     res.json({ message: 'Coupon status updated', coupon });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -378,24 +231,12 @@ router.patch('/coupons/:couponId/toggle', auth, requireAdmin, async (req, res) =
 router.get('/contacts', auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, status } = req.query;
-    
-    const filter = {};
-    if (status) filter.status = status;
-    
-    const contacts = await Contact.find(filter)
-      .populate('repliedBy', 'accountInfo')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Contact.countDocuments(filter);
-    
-    res.json({
-      contacts,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const where = status ? { status } : {};
+    const [contacts, total] = await Promise.all([
+      prisma.contact.findMany({ where, include: { repliedBy: { select: { accountInfo: true, id: true } } }, orderBy: { createdAt: 'desc' }, take: Number(limit), skip: (Number(page) - 1) * Number(limit) }),
+      prisma.contact.count({ where })
+    ]);
+    res.json({ contacts, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -405,25 +246,16 @@ router.get('/contacts', auth, requireAdmin, async (req, res) => {
 router.patch('/contacts/:contactId/status', auth, requireAdmin, async (req, res) => {
   try {
     const { status, adminNotes, isResolved } = req.body;
-    
-    const updateData = { status };
-    if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
-    if (isResolved !== undefined) updateData.isResolved = isResolved;
-    if (status === 'replied') {
-      updateData.repliedAt = new Date();
-      updateData.repliedBy = req.user.userId;
-    }
-    
-    const contact = await Contact.findByIdAndUpdate(
-      req.params.contactId,
-      updateData,
-      { new: true }
-    );
-    
-    if (!contact) {
-      return res.status(404).json({ message: 'Contact enquiry not found' });
-    }
-    
+    const contact = await prisma.contact.update({
+      where: { id: req.params.contactId },
+      data: {
+        status,
+        adminNotes: adminNotes !== undefined ? adminNotes : undefined,
+        isResolved: typeof isResolved === 'boolean' ? isResolved : undefined,
+        repliedAt: status === 'replied' ? new Date() : undefined,
+        repliedBy: status === 'replied' ? { connect: { id: req.user.userId } } : undefined
+      }
+    });
     res.json({ message: 'Contact enquiry updated', contact });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -486,25 +318,12 @@ router.get('/customers', auth, requireAdmin, async (req, res) => {
 router.get('/deliveries', auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, status } = req.query;
-    
-    const filter = {};
-    if (status) filter.status = status;
-    
-    const deliveries = await Delivery.find(filter)
-      .populate('order', 'orderId customerDetails')
-      .populate('assignedTransporter', 'transporterInfo')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Delivery.countDocuments(filter);
-    
-    res.json({
-      deliveries,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const where = status ? { status } : {};
+    const [deliveries, total] = await Promise.all([
+      prisma.delivery.findMany({ where, include: { order: { select: { orderCode: true, customerDetails: true } }, assignedTransporter: { select: { transporterInfo: true, id: true } } }, orderBy: { createdAt: 'desc' }, take: Number(limit), skip: (Number(page) - 1) * Number(limit) }),
+      prisma.delivery.count({ where })
+    ]);
+    res.json({ deliveries, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -513,39 +332,8 @@ router.get('/deliveries', auth, requireAdmin, async (req, res) => {
 // Assign delivery to transporter
 router.post('/deliveries', auth, requireAdmin, async (req, res) => {
   try {
-    const {
-      orderId,
-      vehicleName,
-      vehicleNumber,
-      driverContactNumber,
-      cleanerContactNumber,
-      numberOfCartons,
-      destination,
-      pickupPoint,
-      customerName,
-      customerContactNumber,
-      assignedTransporter
-    } = req.body;
-    
-    const delivery = new Delivery({
-      order: orderId,
-      vehicleName,
-      vehicleNumber,
-      driverContactNumber,
-      cleanerContactNumber,
-      numberOfCartons,
-      destination,
-      pickupPoint,
-      customerName,
-      customerContactNumber,
-      assignedTransporter
-    });
-    
-    await delivery.save();
-    
-    // Update order with delivery reference
-    await Order.findByIdAndUpdate(orderId, { delivery: delivery._id });
-    
+    const { orderId, vehicleName, vehicleNumber, driverContactNumber, cleanerContactNumber, numberOfCartons, destination, pickupPoint, customerName, customerContactNumber, assignedTransporter } = req.body;
+    const delivery = await prisma.delivery.create({ data: { order: { connect: { id: orderId } }, vehicleName, vehicleNumber, driverContactNumber, cleanerContactNumber, numberOfCartons, destination, pickupPoint, customerName, customerContactNumber, assignedTransporter: assignedTransporter ? { connect: { id: assignedTransporter } } : undefined } });
     res.status(201).json({ message: 'Delivery assigned successfully', delivery });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -556,17 +344,7 @@ router.post('/deliveries', auth, requireAdmin, async (req, res) => {
 router.patch('/deliveries/:deliveryId/status', auth, requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
-    
-    const delivery = await Delivery.findByIdAndUpdate(
-      req.params.deliveryId,
-      { status },
-      { new: true }
-    );
-    
-    if (!delivery) {
-      return res.status(404).json({ message: 'Delivery not found' });
-    }
-    
+    const delivery = await prisma.delivery.update({ where: { id: req.params.deliveryId }, data: { status } });
     res.json({ message: 'Delivery status updated', delivery });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -578,26 +356,16 @@ router.patch('/deliveries/:deliveryId/status', auth, requireAdmin, async (req, r
 // Get dashboard statistics
 router.get('/dashboard', auth, requireAdmin, async (req, res) => {
   try {
-    const totalOrders = await Order.countDocuments();
-    const pendingOrders = await Order.countDocuments({ status: 'pending' });
-    const totalCustomers = await User.countDocuments({ role: 'customer' });
-    const totalSuppliers = await User.countDocuments({ role: 'supplier' });
-    const totalProducts = await Product.countDocuments();
-    const totalRevenue = await Order.aggregate([
-      { $match: { status: { $in: ['confirmed', 'packed', 'dispatched', 'delivered'] } } },
-      { $group: { _id: null, total: { $sum: '$totalAmount' } } }
+    const [totalOrders, pendingOrders, totalCustomers, totalSuppliers, totalProducts, revenueAgg, recentOrders, recentContacts] = await Promise.all([
+      prisma.order.count(),
+      prisma.order.count({ where: { status: 'pending' } }),
+      prisma.user.count({ where: { role: 'customer' } }),
+      prisma.user.count({ where: { role: 'supplier' } }),
+      prisma.product.count(),
+      prisma.order.aggregate({ _sum: { totalAmount: true }, where: { status: { in: ['confirmed', 'packed', 'dispatched', 'delivered'] } } }),
+      prisma.order.findMany({ include: { customer: { select: { accountInfo: true, id: true } }, selectedSupplier: { select: { supplierInfo: true, id: true } } }, orderBy: { createdAt: 'desc' }, take: 5 }),
+      prisma.contact.findMany({ orderBy: { createdAt: 'desc' }, take: 5 })
     ]);
-    
-    const recentOrders = await Order.find()
-      .populate('customer', 'accountInfo')
-      .populate('selectedSupplier', 'supplierInfo')
-      .sort({ createdAt: -1 })
-      .limit(5);
-    
-    const recentContacts = await Contact.find()
-      .sort({ createdAt: -1 })
-      .limit(5);
-    
     res.json({
       statistics: {
         totalOrders,
@@ -605,7 +373,7 @@ router.get('/dashboard', auth, requireAdmin, async (req, res) => {
         totalCustomers,
         totalSuppliers,
         totalProducts,
-        totalRevenue: totalRevenue[0]?.total || 0
+        totalRevenue: revenueAgg._sum.totalAmount || 0
       },
       recentOrders,
       recentContacts

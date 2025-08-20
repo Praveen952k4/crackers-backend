@@ -1,5 +1,5 @@
 const express = require('express');
-const User = require('../models/User');
+const { prisma } = require('../lib/prisma');
 const { auth, requireCustomer, requireSupplier, requireAdmin, requireTransporter } = require('../middleware/auth');
 
 const router = express.Router();
@@ -7,10 +7,11 @@ const router = express.Router();
 // Get own account info
 router.get('/me', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.user.userId).select('-password');
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { id: true, username: true, email: true, role: true, accountInfo: true, supplierInfo: true, transporterInfo: true, addresses: true, isActive: true, isBlacklisted: true, createdAt: true }
+    });
+    if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user);
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -21,19 +22,13 @@ router.get('/me', auth, async (req, res) => {
 router.put('/me', auth, async (req, res) => {
   try {
     const updates = req.body;
-    delete updates.password; // Prevent password update through this route
-    delete updates.role; // Prevent role change through this route
-    
-    const user = await User.findByIdAndUpdate(
-      req.user.userId, 
-      updates, 
-      { new: true }
-    ).select('-password');
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
+    delete updates.password;
+    delete updates.role;
+    const user = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: updates,
+      select: { id: true, username: true, email: true, role: true, accountInfo: true, supplierInfo: true, transporterInfo: true, addresses: true, isActive: true, isBlacklisted: true, createdAt: true }
+    });
     res.json({ message: 'Profile updated successfully', user });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -44,12 +39,13 @@ router.put('/me', auth, async (req, res) => {
 router.post('/me/addresses', auth, requireCustomer, async (req, res) => {
   try {
     const { address } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.user.userId,
-      { $push: { addresses: address } },
-      { new: true }
-    ).select('-password');
-    
+    const current = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { addresses: true } });
+    const nextAddresses = Array.isArray(current?.addresses) ? [...current.addresses, address] : [address];
+    const user = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { addresses: nextAddresses },
+      select: { id: true, username: true, email: true, role: true, accountInfo: true, supplierInfo: true, transporterInfo: true, addresses: true }
+    });
     res.json({ message: 'Address added successfully', user });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -60,19 +56,12 @@ router.post('/me/addresses', auth, requireCustomer, async (req, res) => {
 router.delete('/me/addresses/:idx', auth, requireCustomer, async (req, res) => {
   try {
     const idx = parseInt(req.params.idx);
-    const user = await User.findById(req.user.userId);
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
-    if (!user.addresses[idx]) {
-      return res.status(404).json({ message: 'Address not found' });
-    }
-    
-    user.addresses.splice(idx, 1);
-    await user.save();
-    
+    const current = await prisma.user.findUnique({ where: { id: req.user.userId }, select: { addresses: true } });
+    if (!current) return res.status(404).json({ message: 'User not found' });
+    const addresses = Array.isArray(current.addresses) ? current.addresses : [];
+    if (!addresses[idx]) return res.status(404).json({ message: 'Address not found' });
+    addresses.splice(idx, 1);
+    const user = await prisma.user.update({ where: { id: req.user.userId }, data: { addresses }, select: { id: true, addresses: true } });
     res.json({ message: 'Address removed successfully', user });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -83,16 +72,11 @@ router.delete('/me/addresses/:idx', auth, requireCustomer, async (req, res) => {
 router.put('/me/supplier-info', auth, requireSupplier, async (req, res) => {
   try {
     const { supplierInfo } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.user.userId,
-      { supplierInfo },
-      { new: true }
-    ).select('-password');
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
+    const user = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { supplierInfo },
+      select: { id: true, supplierInfo: true }
+    });
     res.json({ message: 'Supplier info updated successfully', user });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -103,16 +87,11 @@ router.put('/me/supplier-info', auth, requireSupplier, async (req, res) => {
 router.put('/me/transporter-info', auth, requireTransporter, async (req, res) => {
   try {
     const { transporterInfo } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.user.userId,
-      { transporterInfo },
-      { new: true }
-    ).select('-password');
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
+    const user = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { transporterInfo },
+      select: { id: true, transporterInfo: true }
+    });
     res.json({ message: 'Transporter info updated successfully', user });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
@@ -123,20 +102,12 @@ router.put('/me/transporter-info', auth, requireTransporter, async (req, res) =>
 router.put('/blacklist/:id', auth, requireAdmin, async (req, res) => {
   try {
     const { isBlacklisted } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { isBlacklisted },
-      { new: true }
-    ).select('-password');
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
-    res.json({ 
-      message: `User ${isBlacklisted ? 'blacklisted' : 'unblacklisted'} successfully`, 
-      user 
+    const user = await prisma.user.update({
+      where: { id: req.params.id },
+      data: { isBlacklisted: Boolean(isBlacklisted) },
+      select: { id: true, username: true, email: true, isBlacklisted: true }
     });
+    res.json({ message: `User ${isBlacklisted ? 'blacklisted' : 'unblacklisted'} successfully`, user });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }
@@ -146,31 +117,26 @@ router.put('/blacklist/:id', auth, requireAdmin, async (req, res) => {
 router.get('/users', auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, role, search } = req.query;
-    
-    const filter = {};
-    if (role) filter.role = role;
-    if (search) {
-      filter.$or = [
-        { username: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { 'accountInfo.name': { $regex: search, $options: 'i' } }
-      ];
-    }
-    
-    const users = await User.find(filter)
-      .select('-password')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await User.countDocuments(filter);
-    
-    res.json({
-      users,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total
-    });
+    const where = {
+      ...(role ? { role } : {}),
+      ...(search ? {
+        OR: [
+          { username: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } }
+        ]
+      } : {})
+    };
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: { id: true, username: true, email: true, role: true, accountInfo: true, isActive: true, isBlacklisted: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit)
+      }),
+      prisma.user.count({ where })
+    ]);
+    res.json({ users, totalPages: Math.ceil(total / limit), currentPage: parseInt(page), total });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

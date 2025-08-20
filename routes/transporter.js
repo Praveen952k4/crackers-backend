@@ -1,7 +1,6 @@
 const express = require('express');
 const { auth, requireTransporter } = require('../middleware/auth');
-const User = require('../models/User');
-const Delivery = require('../models/Delivery');
+const { prisma } = require('../lib/prisma');
 
 const router = express.Router();
 
@@ -10,9 +9,10 @@ const router = express.Router();
 // Get transporter profile
 router.get('/profile', auth, requireTransporter, async (req, res) => {
   try {
-    const transporter = await User.findById(req.user.userId)
-      .select('-password')
-      .populate('transporterInfo');
+    const transporter = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { id: true, username: true, email: true, transporterInfo: true }
+    });
     
     if (!transporter) {
       return res.status(404).json({ message: 'Transporter not found' });
@@ -28,12 +28,11 @@ router.get('/profile', auth, requireTransporter, async (req, res) => {
 router.put('/profile', auth, requireTransporter, async (req, res) => {
   try {
     const { transporterInfo } = req.body;
-    
-    const transporter = await User.findByIdAndUpdate(
-      req.user.userId,
-      { transporterInfo },
-      { new: true }
-    ).select('-password');
+    const transporter = await prisma.user.update({
+      where: { id: req.user.userId },
+      data: { transporterInfo },
+      select: { id: true, transporterInfo: true }
+    });
     
     res.json({ message: 'Profile updated successfully', transporter });
   } catch (error) {
@@ -48,16 +47,17 @@ router.get('/deliveries', auth, requireTransporter, async (req, res) => {
   try {
     const { page = 1, limit = 10, status } = req.query;
     
-    const filter = { assignedTransporter: req.user.userId };
-    if (status) filter.status = status;
-    
-    const deliveries = await Delivery.find(filter)
-      .populate('order', 'orderId customerDetails')
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Delivery.countDocuments(filter);
+    const where = { assignedTransporterUserId: req.user.userId, ...(status ? { status } : {}) };
+    const [deliveries, total] = await Promise.all([
+      prisma.delivery.findMany({
+        where,
+        include: { order: { select: { orderCode: true, customerDetails: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit)
+      }),
+      prisma.delivery.count({ where })
+    ]);
     
     res.json({
       deliveries,
@@ -73,10 +73,10 @@ router.get('/deliveries', auth, requireTransporter, async (req, res) => {
 // Get delivery by ID
 router.get('/deliveries/:deliveryId', auth, requireTransporter, async (req, res) => {
   try {
-    const delivery = await Delivery.findOne({
-      _id: req.params.deliveryId,
-      assignedTransporter: req.user.userId
-    }).populate('order', 'orderId customerDetails');
+    const delivery = await prisma.delivery.findFirst({
+      where: { id: req.params.deliveryId, assignedTransporterUserId: req.user.userId },
+      include: { order: { select: { orderCode: true, customerDetails: true } } }
+    });
     
     if (!delivery) {
       return res.status(404).json({ message: 'Delivery not found' });
@@ -93,17 +93,14 @@ router.patch('/deliveries/:deliveryId/status', auth, requireTransporter, async (
   try {
     const { status } = req.body;
     
-    const delivery = await Delivery.findOneAndUpdate(
-      {
-        _id: req.params.deliveryId,
-        assignedTransporter: req.user.userId
-      },
-      { 
+    const delivery = await prisma.delivery.update({
+      where: { id: req.params.deliveryId },
+      data: {
         status,
-        ...(status === 'delivered' && { deliveryDate: new Date() })
+        deliveryDate: status === 'delivered' ? new Date() : undefined
       },
-      { new: true }
-    ).populate('order', 'orderId customerDetails');
+      include: { order: { select: { orderCode: true, customerDetails: true } } }
+    });
     
     if (!delivery) {
       return res.status(404).json({ message: 'Delivery not found' });
@@ -120,32 +117,18 @@ router.patch('/deliveries/:deliveryId/status', auth, requireTransporter, async (
 // Get transporter dashboard statistics
 router.get('/dashboard', auth, requireTransporter, async (req, res) => {
   try {
-    const totalDeliveries = await Delivery.countDocuments({ assignedTransporter: req.user.userId });
-    const assignedDeliveries = await Delivery.countDocuments({ 
-      assignedTransporter: req.user.userId, 
-      status: 'assigned' 
-    });
-    const inTransitDeliveries = await Delivery.countDocuments({ 
-      assignedTransporter: req.user.userId, 
-      status: 'in_transit' 
-    });
-    const completedDeliveries = await Delivery.countDocuments({ 
-      assignedTransporter: req.user.userId, 
-      status: 'delivered' 
-    });
-    
-    const recentDeliveries = await Delivery.find({ assignedTransporter: req.user.userId })
-      .populate('order', 'orderId customerDetails')
-      .sort({ createdAt: -1 })
-      .limit(5);
-    
-    const todayDeliveries = await Delivery.countDocuments({
-      assignedTransporter: req.user.userId,
-      createdAt: {
-        $gte: new Date(new Date().setHours(0, 0, 0, 0)),
-        $lt: new Date(new Date().setHours(23, 59, 59, 999))
-      }
-    });
+    const [totalDeliveries, assignedDeliveries, inTransitDeliveries, completedDeliveries, recentDeliveries, todayDeliveries] = await Promise.all([
+      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId } }),
+      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, status: 'assigned' } }),
+      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, status: 'in_transit' } }),
+      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, status: 'delivered' } }),
+      prisma.delivery.findMany({ where: { assignedTransporterUserId: req.user.userId }, include: { order: { select: { orderCode: true, customerDetails: true } } }, orderBy: { createdAt: 'desc' }, take: 5 }),
+      (async () => {
+        const start = new Date(); start.setHours(0,0,0,0);
+        const end = new Date(); end.setHours(23,59,59,999);
+        return prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, createdAt: { gte: start, lt: end } } });
+      })()
+    ]);
     
     res.json({
       statistics: {

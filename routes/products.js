@@ -1,7 +1,6 @@
 const express = require('express');
 const { auth, requireAdmin, requireSupplier } = require('../middleware/auth');
-const Product = require('../models/Product');
-const User = require('../models/User');
+const { prisma } = require('../lib/prisma');
 
 const router = express.Router();
 
@@ -20,48 +19,52 @@ router.get('/', async (req, res) => {
       sortOrder = 'asc'
     } = req.query;
     
-    const filter = { isActive: true };
-    
-    if (category) filter.category = category;
-    if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ];
-    }
-    
-    // Price filtering
-    if (minPrice || maxPrice) {
-      filter.originalMRP = {};
-      if (minPrice) filter.originalMRP.$gte = parseFloat(minPrice);
-      if (maxPrice) filter.originalMRP.$lte = parseFloat(maxPrice);
-    }
-    
-    // Brand filtering
-    if (brand) {
-      filter['supplierPrices.brandsProvided'] = { $in: [brand] };
-    }
-    
-    const sortOptions = {};
-    if (sortBy === 'price') {
-      sortOptions.originalMRP = sortOrder === 'desc' ? -1 : 1;
-    } else if (sortBy === 'name') {
-      sortOptions.name = sortOrder === 'desc' ? -1 : 1;
-    } else if (sortBy === 'category') {
-      sortOptions.category = sortOrder === 'desc' ? -1 : 1;
-    }
-    
-    const products = await Product.find(filter)
-      .populate('supplierPrices.supplier', 'supplierInfo accountInfo')
-      .sort(sortOptions)
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-    
-    const total = await Product.countDocuments(filter);
-    
+    const where = {
+      isActive: true,
+      ...(category ? { category } : {}),
+      ...(search ? {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { category: { contains: search, mode: 'insensitive' } },
+          { description: { contains: search, mode: 'insensitive' } }
+        ]
+      } : {}),
+      ...(minPrice || maxPrice ? {
+        originalMRP: {
+          gte: minPrice ? parseFloat(minPrice) : undefined,
+          lte: maxPrice ? parseFloat(maxPrice) : undefined
+        }
+      } : {})
+    };
+
+    const orderBy = sortBy === 'price'
+      ? { originalMRP: sortOrder === 'desc' ? 'desc' : 'asc' }
+      : sortBy === 'category'
+      ? { category: sortOrder === 'desc' ? 'desc' : 'asc' }
+      : { name: sortOrder === 'desc' ? 'desc' : 'asc' };
+
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include: {
+          supplierPrices: {
+            include: { supplier: { select: { supplierInfo: true, accountInfo: true, id: true } } }
+          }
+        },
+        orderBy,
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit)
+      }),
+      prisma.product.count({ where })
+    ]);
+
+    // Optional brand filter via supplierPrices.brandsProvided
+    const filtered = brand ? products.filter(p =>
+      p.supplierPrices?.some(sp => (sp.brandsProvided || []).includes(brand))
+    ) : products;
+
     res.json({
-      products,
+      products: filtered,
       totalPages: Math.ceil(total / limit),
       currentPage: parseInt(page),
       total
@@ -74,9 +77,13 @@ router.get('/', async (req, res) => {
 // Get product by ID (Public)
 router.get('/:productId', async (req, res) => {
   try {
-    const product = await Product.findById(req.params.productId)
-      .populate('supplierPrices.supplier', 'supplierInfo accountInfo')
-      .populate('createdBy', 'accountInfo');
+    const product = await prisma.product.findUnique({
+      where: { id: req.params.productId },
+      include: {
+        supplierPrices: { include: { supplier: { select: { supplierInfo: true, accountInfo: true, id: true } } } },
+        createdBy: { select: { accountInfo: true, id: true } }
+      }
+    });
     
     if (!product || !product.isActive) {
       return res.status(404).json({ message: 'Product not found' });
@@ -91,8 +98,12 @@ router.get('/:productId', async (req, res) => {
 // Get product categories (Public)
 router.get('/categories/list', async (req, res) => {
   try {
-    const categories = await Product.distinct('category', { isActive: true });
-    res.json(categories);
+    const categories = await prisma.product.findMany({
+      where: { isActive: true },
+      distinct: ['category'],
+      select: { category: true }
+    });
+    res.json(categories.map(c => c.category));
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -101,16 +112,13 @@ router.get('/categories/list', async (req, res) => {
 // Get brands list (Public)
 router.get('/brands/list', async (req, res) => {
   try {
-    const brands = await Product.aggregate([
-      { $match: { isActive: true } },
-      { $unwind: '$supplierPrices' },
-      { $unwind: '$supplierPrices.brandsProvided' },
-      { $group: { _id: '$supplierPrices.brandsProvided' } },
-      { $sort: { _id: 1 } }
-    ]);
-    
-    const brandList = brands.map(brand => brand._id);
-    res.json(brandList);
+    const rows = await prisma.supplierPrice.findMany({
+      where: { isAvailable: true },
+      select: { brandsProvided: true }
+    });
+    const set = new Set();
+    rows.forEach(r => (r.brandsProvided || []).forEach(b => set.add(b)));
+    res.json(Array.from(set).sort());
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -119,19 +127,19 @@ router.get('/brands/list', async (req, res) => {
 // Add product (Admin)
 router.post('/', auth, requireAdmin, async (req, res) => {
   try {
-    const { name, category, description, originalMRP, image } = req.body;
-    
-    const product = new Product({
-      name,
-      category,
-      description,
-      originalMRP,
-      image,
-      createdBy: req.user.userId
+    const { name, category, description, originalMRP, image, youtubeUrl, stock } = req.body;
+    const product = await prisma.product.create({
+      data: {
+        name,
+        category,
+        description,
+        originalMRP: Number(originalMRP),
+        image: image || null,
+        youtubeUrl: youtubeUrl || null,
+        stock: stock !== undefined ? Number(stock) : undefined,
+        createdBy: { connect: { id: req.user.userId } }
+      }
     });
-    
-    await product.save();
-    
     res.status(201).json({ message: 'Product added successfully', product });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -141,18 +149,20 @@ router.post('/', auth, requireAdmin, async (req, res) => {
 // Update product (Admin)
 router.put('/:productId', auth, requireAdmin, async (req, res) => {
   try {
-    const { name, category, description, originalMRP, image, isActive } = req.body;
-    
-    const product = await Product.findByIdAndUpdate(
-      req.params.productId,
-      { name, category, description, originalMRP, image, isActive },
-      { new: true }
-    );
-    
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
+    const { name, category, description, originalMRP, image, youtubeUrl, isActive, stock } = req.body;
+    const product = await prisma.product.update({
+      where: { id: req.params.productId },
+      data: {
+        name,
+        category,
+        description,
+        originalMRP: originalMRP !== undefined ? Number(originalMRP) : undefined,
+        image,
+        youtubeUrl,
+        isActive,
+        stock: stock !== undefined ? Number(stock) : undefined
+      }
+    });
     res.json({ message: 'Product updated successfully', product });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -162,12 +172,9 @@ router.put('/:productId', auth, requireAdmin, async (req, res) => {
 // Delete product (Admin)
 router.delete('/:productId', auth, requireAdmin, async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.productId);
-    
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
+    await prisma.supplierPrice.deleteMany({ where: { productId: req.params.productId } });
+    const product = await prisma.product.delete({ where: { id: req.params.productId } });
+    if (!product) return res.status(404).json({ message: 'Product not found' });
     res.json({ message: 'Product deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -178,36 +185,31 @@ router.delete('/:productId', auth, requireAdmin, async (req, res) => {
 router.post('/:productId/supplier-price', auth, requireSupplier, async (req, res) => {
   try {
     const { price, isAvailable = true } = req.body;
-    
-    const product = await Product.findById(req.params.productId);
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
-    // Check if supplier already has a price for this product
-    const existingPriceIndex = product.supplierPrices.findIndex(sp => 
-      sp.supplier.toString() === req.user.userId
-    );
-    
-    if (existingPriceIndex !== -1) {
+    const product = await prisma.product.findUnique({ where: { id: req.params.productId } });
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const supplier = await prisma.user.findUnique({ where: { id: req.user.userId } });
+    try {
+      await prisma.supplierPrice.create({
+        data: {
+          productId: product.id,
+          supplierUserId: req.user.userId,
+          price: Number(price),
+          isAvailable: Boolean(isAvailable),
+          shopName: supplier?.supplierInfo?.shopName || null,
+          activeYears: supplier?.supplierInfo?.activeYears || null,
+          brandsProvided: supplier?.supplierInfo?.brandsProvided || []
+        }
+      });
+    } catch (e) {
       return res.status(400).json({ message: 'Price already exists for this product' });
     }
-    
-    // Get supplier info
-    const supplier = await User.findById(req.user.userId);
-    
-    product.supplierPrices.push({
-      supplier: req.user.userId,
-      price,
-      isAvailable,
-      shopName: supplier.supplierInfo?.shopName,
-      activeYears: supplier.supplierInfo?.activeYears,
-      brandsProvided: supplier.supplierInfo?.brandsProvided
+
+    const updated = await prisma.product.findUnique({
+      where: { id: product.id },
+      include: { supplierPrices: true }
     });
-    
-    await product.save();
-    
-    res.json({ message: 'Supplier price added successfully', product });
+    res.json({ message: 'Supplier price added successfully', product: updated });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -217,29 +219,20 @@ router.post('/:productId/supplier-price', auth, requireSupplier, async (req, res
 router.put('/:productId/supplier-price', auth, requireSupplier, async (req, res) => {
   try {
     const { price, isAvailable } = req.body;
-    
-    const product = await Product.findById(req.params.productId);
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
-    const supplierPriceIndex = product.supplierPrices.findIndex(sp => 
-      sp.supplier.toString() === req.user.userId
-    );
-    
-    if (supplierPriceIndex === -1) {
-      return res.status(404).json({ message: 'Supplier price not found' });
-    }
-    
-    if (price !== undefined) {
-      product.supplierPrices[supplierPriceIndex].price = price;
-    }
-    if (isAvailable !== undefined) {
-      product.supplierPrices[supplierPriceIndex].isAvailable = isAvailable;
-    }
-    
-    await product.save();
-    
+    const existing = await prisma.supplierPrice.findUnique({
+      where: { productId_supplierUserId: { productId: req.params.productId, supplierUserId: req.user.userId } }
+    });
+    if (!existing) return res.status(404).json({ message: 'Supplier price not found' });
+
+    await prisma.supplierPrice.update({
+      where: { productId_supplierUserId: { productId: req.params.productId, supplierUserId: req.user.userId } },
+      data: {
+        price: price !== undefined ? Number(price) : undefined,
+        isAvailable: typeof isAvailable === 'boolean' ? isAvailable : undefined
+      }
+    });
+
+    const product = await prisma.product.findUnique({ where: { id: req.params.productId }, include: { supplierPrices: true } });
     res.json({ message: 'Supplier price updated successfully', product });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -249,17 +242,11 @@ router.put('/:productId/supplier-price', auth, requireSupplier, async (req, res)
 // Remove supplier price (Supplier)
 router.delete('/:productId/supplier-price', auth, requireSupplier, async (req, res) => {
   try {
-    const product = await Product.findById(req.params.productId);
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
-    product.supplierPrices = product.supplierPrices.filter(sp => 
-      sp.supplier.toString() !== req.user.userId
-    );
-    
-    await product.save();
-    
+    const existing = await prisma.supplierPrice.findUnique({
+      where: { productId_supplierUserId: { productId: req.params.productId, supplierUserId: req.user.userId } }
+    });
+    if (!existing) return res.status(404).json({ message: 'Supplier price not found' });
+    await prisma.supplierPrice.delete({ where: { productId_supplierUserId: { productId: req.params.productId, supplierUserId: req.user.userId } } });
     res.json({ message: 'Supplier price removed successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
