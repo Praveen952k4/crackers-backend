@@ -135,6 +135,7 @@ router.post("/request-otp", async (req, res) => {
 // Verify OTP and login
 router.post("/verify-otp", async (req, res) => {
   try {
+    console.log(req.body);
     const { type, destination, otp } = req.body;
     if (!type || !destination || !otp) {
       return res
