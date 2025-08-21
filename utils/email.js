@@ -1,9 +1,7 @@
 const nodemailer = require("nodemailer");
 
-let transporter = null;
-
-// Initialize email transporter
-function initializeEmailTransporter() {
+// Create transporter with promise-based verification
+async function createTransporter() {
   if (
     !process.env.SMTP_HOST ||
     !process.env.SMTP_USER ||
@@ -15,33 +13,61 @@ function initializeEmailTransporter() {
     return null;
   }
 
-  return nodemailer.createTransport({
+  const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT || 587,
-    secure: process.env.SMTP_SECURE === "true",
+    port: 465, // Using 465 for SSL
+    secure: true, // Using SSL
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
     },
   });
+
+  // Verify SMTP connection configuration
+  await new Promise((resolve, reject) => {
+    transporter.verify(function (error, success) {
+      if (error) {
+        console.error("SMTP Connection Error:", error);
+        reject(error);
+      } else {
+        console.log("SMTP Server is ready to take messages");
+        resolve(success);
+      }
+    });
+  });
+
+  return transporter;
 }
 
-// Send email
+// Send email with promise-based approach
 async function sendEmail({ to, subject, html }) {
-  if (!transporter) {
-    transporter = initializeEmailTransporter();
-    if (!transporter) return false;
-  }
-
   try {
+    const transporter = await createTransporter();
+    if (!transporter) return false;
+
     const mailOptions = {
-      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      from: {
+        name: process.env.SMTP_FROM_NAME || "CrackersCraze",
+        address: process.env.SMTP_USER,
+      },
       to,
       subject,
       html,
     };
 
-    await transporter.sendMail(mailOptions);
+    // Send mail with explicit promise resolution
+    const info = await new Promise((resolve, reject) => {
+      transporter.sendMail(mailOptions, (err, info) => {
+        if (err) {
+          console.error("Mail Send Error:", err);
+          reject(err);
+        } else {
+          resolve(info);
+        }
+      });
+    });
+
+    console.log("Email sent successfully:", info.messageId);
     return true;
   } catch (error) {
     console.error("Email sending failed:", error);
