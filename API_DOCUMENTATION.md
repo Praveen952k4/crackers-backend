@@ -1,6 +1,7 @@
 # Crackers E-commerce Backend API Documentation
 
 ## Table of Contents
+
 1. [Base URL & Authentication](#base-url--authentication)
 2. [Health Check](#health-check)
 3. [Authentication Endpoints](#authentication-endpoints)
@@ -23,6 +24,7 @@
 **Production URL:** `https://your-app-name.vercel.app`
 
 **Authentication:** Most endpoints require JWT authentication. Include the token in the Authorization header:
+
 ```
 Authorization: Bearer <your-jwt-token>
 ```
@@ -32,9 +34,11 @@ Authorization: Bearer <your-jwt-token>
 ## Health Check
 
 ### GET /health
+
 Check if the API is running.
 
 **Response:**
+
 ```json
 {
   "status": "OK",
@@ -49,9 +53,11 @@ Check if the API is running.
 ## Authentication Endpoints
 
 ### POST /api/auth/register
+
 Register a new user.
 
 **Request Body:**
+
 ```json
 {
   "username": "john_doe",
@@ -71,6 +77,7 @@ Register a new user.
 ```
 
 **Response:**
+
 ```json
 {
   "message": "User registered successfully",
@@ -89,9 +96,11 @@ Register a new user.
 ```
 
 ### POST /api/auth/login
+
 Login with username and password.
 
 **Request Body:**
+
 ```json
 {
   "username": "john_doe",
@@ -100,6 +109,7 @@ Login with username and password.
 ```
 
 **Response:**
+
 ```json
 {
   "message": "Login successful",
@@ -113,25 +123,95 @@ Login with username and password.
 ```
 
 ### POST /api/auth/logout
+
 Logout (client-side token removal).
 
 **Headers:** `Authorization: Bearer <token>`
 
 **Response:**
+
 ```json
 {
   "message": "Logged out successfully"
 }
 ```
 
+### POST /api/auth/request-otp
+
+Request an OTP for login via email or phone.
+
+**Request Body:**
+
+```json
+{
+  "type": "email", // or "phone"
+  "destination": "user@example.com" // or phone number
+}
+```
+
+**Response (Production):**
+
+```json
+{
+  "message": "OTP sent successfully"
+}
+```
+
+**Response (Development Mode):**
+
+```json
+{
+  "message": "OTP sent successfully",
+  "dev": {
+    "otp": "123456"
+  }
+}
+```
+
+### POST /api/auth/verify-otp
+
+Verify OTP and login.
+
+**Request Body:**
+
+```json
+{
+  "type": "email", // or "phone"
+  "destination": "user@example.com", // or phone number
+  "otp": "123456"
+}
+```
+
+**Response:**
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+    "username": "john_doe",
+    "email": "john@example.com",
+    "role": "customer"
+  }
+}
+```
+
+**Error Responses:**
+
+- `400`: Invalid OTP or expired OTP
+- `404`: User not found
+- `403`: User is blacklisted
+
 ---
 
 ## Product Endpoints
 
 ### GET /api/products
+
 Get all products with filtering and sorting options.
 
 **Query Parameters:**
+
 - `category` (string): Filter by product category
 - `search` (string): Search in product name
 - `minPrice` (number): Minimum price filter
@@ -142,11 +222,13 @@ Get all products with filtering and sorting options.
 - `limit` (number): Items per page
 
 **Example Request:**
+
 ```
 GET /api/products?category=rockets&minPrice=100&maxPrice=500&sort=price_asc&page=1&limit=10
 ```
 
 **Response:**
+
 ```json
 {
   "products": [
@@ -177,9 +259,11 @@ GET /api/products?category=rockets&minPrice=100&maxPrice=500&sort=price_asc&page
 ```
 
 ### GET /api/products/categories/list
+
 Get all product categories.
 
 **Response:**
+
 ```json
 {
   "categories": ["rockets", "sparklers", "fountains", "crackers", "wheels"]
@@ -187,9 +271,11 @@ Get all product categories.
 ```
 
 ### GET /api/products/brands/list
+
 Get all available brands.
 
 **Response:**
+
 ```json
 {
   "brands": ["Standard", "Premium", "Deluxe", "Eco-Friendly"]
@@ -197,9 +283,11 @@ Get all available brands.
 ```
 
 ### GET /api/products/:productId
+
 Get a specific product by ID.
 
 **Response:**
+
 ```json
 {
   "_id": "64f8a1b2c3d4e5f6a7b8c9d1",
@@ -214,11 +302,13 @@ Get a specific product by ID.
 ```
 
 ### POST /api/products (Admin Only)
+
 Add a new product.
 
 **Headers:** `Authorization: Bearer <admin-token>`
 
 **Request Body:**
+
 ```json
 {
   "name": "New Firework",
@@ -231,11 +321,13 @@ Add a new product.
 ```
 
 ### PUT /api/products/:productId (Admin Only)
+
 Update a product.
 
 **Headers:** `Authorization: Bearer <admin-token>`
 
 **Request Body:**
+
 ```json
 {
   "name": "Updated Firework",
@@ -245,16 +337,19 @@ Update a product.
 ```
 
 ### DELETE /api/products/:productId (Admin Only)
+
 Delete a product.
 
 **Headers:** `Authorization: Bearer <admin-token>`
 
 ### POST /api/products/:productId/supplier-price (Supplier Only)
+
 Add supplier price for a product.
 
 **Headers:** `Authorization: Bearer <supplier-token>`
 
 **Request Body:**
+
 ```json
 {
   "price": 180,
@@ -266,11 +361,13 @@ Add supplier price for a product.
 ```
 
 ### PUT /api/products/:productId/supplier-price (Supplier Only)
+
 Update supplier price.
 
 **Headers:** `Authorization: Bearer <supplier-token>`
 
 **Request Body:**
+
 ```json
 {
   "price": 190,
@@ -279,6 +376,7 @@ Update supplier price.
 ```
 
 ### DELETE /api/products/:productId/supplier-price (Supplier Only)
+
 Remove supplier price.
 
 **Headers:** `Authorization: Bearer <supplier-token>`
@@ -288,11 +386,13 @@ Remove supplier price.
 ## Order Endpoints
 
 ### POST /api/orders/compare (Customer Only)
+
 Compare vendors for selected products.
 
 **Headers:** `Authorization: Bearer <customer-token>`
 
 **Request Body:**
+
 ```json
 {
   "productIds": ["64f8a1b2c3d4e5f6a7b8c9d1", "64f8a1b2c3d4e5f6a7b8c9d2"]
@@ -300,6 +400,7 @@ Compare vendors for selected products.
 ```
 
 **Response:**
+
 ```json
 [
   {
@@ -324,11 +425,13 @@ Compare vendors for selected products.
 ```
 
 ### POST /api/orders (Customer Only)
+
 Create a new order.
 
 **Headers:** `Authorization: Bearer <customer-token>`
 
 **Request Body:**
+
 ```json
 {
   "selectedSupplier": "64f8a1b2c3d4e5f6a7b8c9d2",
@@ -352,6 +455,7 @@ Create a new order.
 ```
 
 **Response:**
+
 ```json
 {
   "message": "Order placed successfully",
@@ -364,11 +468,13 @@ Create a new order.
 ```
 
 ### GET /api/orders/my-orders (Customer Only)
+
 Get customer's orders.
 
 **Headers:** `Authorization: Bearer <customer-token>`
 
 **Response:**
+
 ```json
 [
   {
@@ -390,32 +496,38 @@ Get customer's orders.
 ```
 
 ### GET /api/orders/supplier-orders (Supplier Only)
+
 Get orders for a supplier.
 
 **Headers:** `Authorization: Bearer <supplier-token>`
 
 ### GET /api/orders (Admin Only)
+
 Get all orders with pagination and filtering.
 
 **Headers:** `Authorization: Bearer <admin-token>`
 
 **Query Parameters:**
+
 - `page` (number): Page number
 - `limit` (number): Items per page
 - `status` (string): Filter by order status
 - `supplier` (string): Filter by supplier ID
 
 ### GET /api/orders/:orderId
+
 Get specific order details.
 
 **Headers:** `Authorization: Bearer <token>`
 
 ### PATCH /api/orders/:orderId/status (Admin/Supplier Only)
+
 Update order status.
 
 **Headers:** `Authorization: Bearer <admin/supplier-token>`
 
 **Request Body:**
+
 ```json
 {
   "status": "confirmed"
@@ -427,11 +539,13 @@ Update order status.
 ## Admin Panel Endpoints
 
 ### GET /api/admin/dashboard
+
 Get admin dashboard statistics.
 
 **Headers:** `Authorization: Bearer <admin-token>`
 
 **Response:**
+
 ```json
 {
   "totalOrders": 150,
@@ -445,15 +559,19 @@ Get admin dashboard statistics.
 ```
 
 ### GET /api/admin/orders
+
 Get all orders (same as /api/orders for admin).
 
 ### PATCH /api/admin/orders/:orderId/status
+
 Update order status.
 
 ### GET /api/admin/suppliers
+
 Get all suppliers.
 
 **Response:**
+
 ```json
 {
   "suppliers": [
@@ -477,9 +595,11 @@ Get all suppliers.
 ```
 
 ### POST /api/admin/suppliers
+
 Register a new supplier.
 
 **Request Body:**
+
 ```json
 {
   "username": "new_supplier",
@@ -501,24 +621,31 @@ Register a new supplier.
 ```
 
 ### PUT /api/admin/suppliers/:supplierId
+
 Update supplier information.
 
 ### GET /api/admin/products
+
 Get all products (same as /api/products for admin).
 
 ### POST /api/admin/products
+
 Add new product (same as /api/products POST).
 
 ### PUT /api/admin/products/:productId
+
 Update product (same as /api/products PUT).
 
 ### DELETE /api/admin/products/:productId
+
 Delete product (same as /api/products DELETE).
 
 ### GET /api/admin/coupons
+
 Get all coupon codes.
 
 **Response:**
+
 ```json
 {
   "coupons": [
@@ -540,9 +667,11 @@ Get all coupon codes.
 ```
 
 ### POST /api/admin/coupons
+
 Create a new coupon code.
 
 **Request Body:**
+
 ```json
 {
   "code": "SAVE20",
@@ -557,12 +686,15 @@ Create a new coupon code.
 ```
 
 ### PUT /api/admin/coupons/:couponId
+
 Update coupon code.
 
 ### PATCH /api/admin/coupons/:couponId/toggle
+
 Enable/disable coupon code.
 
 **Request Body:**
+
 ```json
 {
   "isActive": false
@@ -570,9 +702,11 @@ Enable/disable coupon code.
 ```
 
 ### GET /api/admin/contacts
+
 Get all contact enquiries.
 
 **Response:**
+
 ```json
 {
   "contacts": [
@@ -590,9 +724,11 @@ Get all contact enquiries.
 ```
 
 ### PATCH /api/admin/contacts/:contactId/status
+
 Update contact enquiry status.
 
 **Request Body:**
+
 ```json
 {
   "status": "replied"
@@ -600,17 +736,21 @@ Update contact enquiry status.
 ```
 
 ### GET /api/admin/customers
+
 Get all customers with their orders.
 
 **Query Parameters:**
+
 - `name` (string): Filter by customer name
 - `mobile` (string): Filter by mobile number
 - `product` (string): Filter by ordered product
 
 ### GET /api/admin/deliveries
+
 Get all delivery assignments.
 
 **Response:**
+
 ```json
 {
   "deliveries": [
@@ -634,9 +774,11 @@ Get all delivery assignments.
 ```
 
 ### POST /api/admin/deliveries
+
 Assign delivery to transporter.
 
 **Request Body:**
+
 ```json
 {
   "orderId": "64f8a1b2c3d4e5f6a7b8c9d3",
@@ -651,6 +793,7 @@ Assign delivery to transporter.
 ```
 
 ### PATCH /api/admin/deliveries/:deliveryId/status
+
 Update delivery status.
 
 ---
@@ -658,11 +801,13 @@ Update delivery status.
 ## Supplier Panel Endpoints
 
 ### GET /api/supplier/profile
+
 Get supplier profile.
 
 **Headers:** `Authorization: Bearer <supplier-token>`
 
 **Response:**
+
 ```json
 {
   "supplierInfo": {
@@ -682,9 +827,11 @@ Get supplier profile.
 ```
 
 ### PUT /api/supplier/profile
+
 Update supplier profile.
 
 **Request Body:**
+
 ```json
 {
   "supplierInfo": {
@@ -695,30 +842,39 @@ Update supplier profile.
 ```
 
 ### GET /api/supplier/products
+
 Get products added by supplier.
 
 ### POST /api/supplier/products/:productId/price
+
 Add/update product price (same as /api/products/:productId/supplier-price).
 
 ### PUT /api/supplier/products/:productId/price
+
 Update product price.
 
 ### DELETE /api/supplier/products/:productId/price
+
 Remove product price.
 
 ### GET /api/supplier/orders
+
 Get orders for supplier (same as /api/orders/supplier-orders).
 
 ### GET /api/supplier/orders/:orderId
+
 Get specific order details.
 
 ### PATCH /api/supplier/orders/:orderId/status
+
 Update order status.
 
 ### GET /api/supplier/dashboard
+
 Get supplier dashboard statistics.
 
 **Response:**
+
 ```json
 {
   "totalOrders": 25,
@@ -734,11 +890,13 @@ Get supplier dashboard statistics.
 ## Transporter Panel Endpoints
 
 ### GET /api/transporter/profile
+
 Get transporter profile.
 
 **Headers:** `Authorization: Bearer <transporter-token>`
 
 **Response:**
+
 ```json
 {
   "transporterInfo": {
@@ -751,12 +909,15 @@ Get transporter profile.
 ```
 
 ### PUT /api/transporter/profile
+
 Update transporter profile.
 
 ### GET /api/transporter/deliveries
+
 Get assigned deliveries.
 
 **Response:**
+
 ```json
 {
   "deliveries": [
@@ -774,12 +935,15 @@ Get assigned deliveries.
 ```
 
 ### GET /api/transporter/deliveries/:deliveryId
+
 Get specific delivery details.
 
 ### PATCH /api/transporter/deliveries/:deliveryId/status
+
 Update delivery status.
 
 **Request Body:**
+
 ```json
 {
   "status": "in_transit"
@@ -787,9 +951,11 @@ Update delivery status.
 ```
 
 ### GET /api/transporter/dashboard
+
 Get transporter dashboard.
 
 **Response:**
+
 ```json
 {
   "totalDeliveries": 10,
@@ -804,9 +970,11 @@ Get transporter dashboard.
 ## Contact Endpoints
 
 ### POST /api/contact
+
 Submit contact form.
 
 **Request Body:**
+
 ```json
 {
   "name": "John Doe",
@@ -817,6 +985,7 @@ Submit contact form.
 ```
 
 **Response:**
+
 ```json
 {
   "message": "Contact form submitted successfully"
@@ -828,14 +997,17 @@ Submit contact form.
 ## Account Management Endpoints
 
 ### GET /api/account/me
+
 Get current user profile.
 
 **Headers:** `Authorization: Bearer <token>`
 
 ### PUT /api/account/me
+
 Update user profile.
 
 **Request Body:**
+
 ```json
 {
   "accountInfo": {
@@ -847,9 +1019,11 @@ Update user profile.
 ```
 
 ### POST /api/account/me/addresses (Customer Only)
+
 Add new address.
 
 **Request Body:**
+
 ```json
 {
   "street": "123 Main Street",
@@ -864,18 +1038,23 @@ Add new address.
 ```
 
 ### DELETE /api/account/me/addresses/:idx (Customer Only)
+
 Delete address by index.
 
 ### PUT /api/account/me/supplier-info (Supplier Only)
+
 Update supplier information.
 
 ### PUT /api/account/me/transporter-info (Transporter Only)
+
 Update transporter information.
 
 ### PUT /api/account/blacklist/:id (Admin Only)
+
 Blacklist/unblacklist user.
 
 **Request Body:**
+
 ```json
 {
   "isBlacklisted": true
@@ -883,9 +1062,11 @@ Blacklist/unblacklist user.
 ```
 
 ### GET /api/account/users (Admin Only)
+
 Get all users with filtering.
 
 **Query Parameters:**
+
 - `role` (string): Filter by user role
 - `search` (string): Search in username or name
 - `page` (number): Page number
@@ -896,6 +1077,7 @@ Get all users with filtering.
 ## Error Responses
 
 ### 400 Bad Request
+
 ```json
 {
   "message": "Invalid request data",
@@ -909,6 +1091,7 @@ Get all users with filtering.
 ```
 
 ### 401 Unauthorized
+
 ```json
 {
   "message": "Access denied. No token provided."
@@ -916,6 +1099,7 @@ Get all users with filtering.
 ```
 
 ### 403 Forbidden
+
 ```json
 {
   "message": "Access denied. Insufficient permissions."
@@ -923,6 +1107,7 @@ Get all users with filtering.
 ```
 
 ### 404 Not Found
+
 ```json
 {
   "message": "Resource not found"
@@ -930,6 +1115,7 @@ Get all users with filtering.
 ```
 
 ### 500 Internal Server Error
+
 ```json
 {
   "message": "Server error",
@@ -942,6 +1128,7 @@ Get all users with filtering.
 ## Role-Based Access Control
 
 ### Customer Role
+
 - Can browse products
 - Can compare vendors
 - Can place orders
@@ -949,6 +1136,7 @@ Get all users with filtering.
 - Can manage their profile
 
 ### Supplier Role
+
 - Can manage their profile
 - Can set product prices
 - Can view their orders
@@ -956,6 +1144,7 @@ Get all users with filtering.
 - Can view their dashboard
 
 ### Admin Role
+
 - Full access to all endpoints
 - Can manage users, products, orders
 - Can create coupon codes
@@ -963,6 +1152,7 @@ Get all users with filtering.
 - Can view all statistics
 
 ### Transporter Role
+
 - Can view assigned deliveries
 - Can update delivery status
 - Can manage their profile
@@ -975,6 +1165,7 @@ Get all users with filtering.
 ### Using cURL Examples
 
 1. **Register a new customer:**
+
 ```bash
 curl -X POST https://your-app-name.vercel.app/api/auth/register \
   -H "Content-Type: application/json" \
@@ -991,6 +1182,7 @@ curl -X POST https://your-app-name.vercel.app/api/auth/register \
 ```
 
 2. **Login:**
+
 ```bash
 curl -X POST https://your-app-name.vercel.app/api/auth/login \
   -H "Content-Type: application/json" \
@@ -1001,6 +1193,7 @@ curl -X POST https://your-app-name.vercel.app/api/auth/login \
 ```
 
 3. **Get products (with token):**
+
 ```bash
 curl -X GET https://your-app-name.vercel.app/api/products \
   -H "Authorization: Bearer YOUR_TOKEN_HERE"
@@ -1018,14 +1211,17 @@ curl -X GET https://your-app-name.vercel.app/api/products \
 ## Environment Variables
 
 ### Development (.env file):
+
 ```env
 MONGODB_URI=mongodb://localhost:27017/crackers_db
 JWT_SECRET=your-super-secret-jwt-key
 PORT=5000
 NODE_ENV=development
+MODE=development  # For development OTP features
 ```
 
 ### Production (Vercel Environment Variables):
+
 ```env
 MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/crackers_db?retryWrites=true&w=majority
 JWT_SECRET=your-super-secret-jwt-key-minimum-32-characters
@@ -1038,7 +1234,9 @@ FRONTEND_URL=https://your-frontend-domain.vercel.app
 ## Database Models
 
 The API uses the following MongoDB collections:
+
 - `users` - User accounts and profiles
+- `otpCodes` - OTP records for authentication
 - `products` - Product catalog with supplier prices
 - `orders` - Customer orders
 - `coupons` - Discount coupon codes
@@ -1050,14 +1248,17 @@ The API uses the following MongoDB collections:
 ## Deployment Information
 
 ### Vercel Deployment
+
 This API is configured for deployment on Vercel. See `VERCEL_DEPLOYMENT.md` for detailed deployment instructions.
 
 ### Key Configuration Files:
+
 - `vercel.json` - Vercel deployment configuration
 - `package.json` - Updated with Vercel scripts and Node.js engine requirements
 - `index.js` - Enhanced with Vercel-compatible settings
 
 ### Production Features:
+
 - Rate limiting (100 requests per 15 minutes per IP)
 - Security headers with Helmet
 - CORS configuration for production domains
@@ -1066,6 +1267,7 @@ This API is configured for deployment on Vercel. See `VERCEL_DEPLOYMENT.md` for 
 - MongoDB Atlas integration ready
 
 ### Monitoring:
+
 - Health check endpoint: `/health`
 - API information endpoint: `/`
 - Comprehensive error logging

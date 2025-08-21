@@ -1,20 +1,28 @@
-const express = require('express');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const { prisma } = require('../lib/prisma');
+const express = require("express");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const { prisma } = require("../lib/prisma");
+const {
+  generateOTP,
+  verifyOTP,
+  createOTPRecord,
+  sendOTP,
+} = require("../utils/auth");
 
 const router = express.Router();
 
 // Register
-router.post('/register', async (req, res) => {
+router.post("/register", async (req, res) => {
   try {
-    const { username, email, password, role, accountInfo, addresses } = req.body;
+    const { username, email, password, role, accountInfo, addresses } =
+      req.body;
 
     const existing = await prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
-      select: { id: true }
+      select: { id: true },
     });
-    if (existing) return res.status(400).json({ message: 'User already exists' });
+    if (existing)
+      return res.status(400).json({ message: "User already exists" });
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -25,41 +33,185 @@ router.post('/register', async (req, res) => {
         password: hashedPassword,
         role,
         accountInfo: accountInfo || null,
-        addresses: Array.isArray(addresses) ? addresses : null
+        addresses: Array.isArray(addresses) ? addresses : null,
       },
-      select: { id: true, role: true, username: true }
+      select: { id: true, role: true, username: true },
     });
 
-    if (role === 'customer') {
+    if (role === "customer") {
       await prisma.customer.create({ data: { userId: created.id } });
     }
 
-    res.status(201).json({ message: 'User registered successfully' });
+    res.status(201).json({ message: "User registered successfully" });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(500).json({ message: "Server error", error: err.message });
   }
 });
 
 // Login
-router.post('/login', async (req, res) => {
+router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) return res.status(400).json({ message: 'Invalid credentials' });
-    if (user.isBlacklisted) return res.status(403).json({ message: 'User is blacklisted' });
+    if (!user) return res.status(400).json({ message: "Invalid credentials" });
+    if (user.isBlacklisted)
+      return res.status(403).json({ message: "User is blacklisted" });
     const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) return res.status(400).json({ message: 'Invalid credentials' });
-    const token = jwt.sign({ userId: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1d' });
-    res.json({ token, user: { id: user.id, username: user.username, role: user.role } });
+    if (!isMatch)
+      return res.status(400).json({ message: "Invalid credentials" });
+    const token = jwt.sign(
+      { userId: user.id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+    res.json({
+      token,
+      user: { id: user.id, username: user.username, role: user.role },
+    });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(500).json({ message: "Server error", error: err.message });
   }
 });
 
 // Logout (client should just delete token)
-router.post('/logout', (req, res) => {
+router.post("/logout", (req, res) => {
   // For JWT, logout is handled client-side by deleting the token
-  res.json({ message: 'Logged out' });
+  res.json({ message: "Logged out" });
+});
+
+// Request OTP for login
+router.post("/request-otp", async (req, res) => {
+  try {
+    const { type, destination } = req.body;
+    if (!type || !destination) {
+      return res
+        .status(400)
+        .json({ message: "Type and destination are required" });
+    }
+
+    if (type !== "email" && type !== "phone") {
+      return res
+        .status(400)
+        .json({ message: "Invalid type. Must be email or phone" });
+    }
+
+    // Find user by email or phone (stored in accountInfo)
+    const user =
+      type === "email"
+        ? await prisma.user.findUnique({ where: { email: destination } })
+        : await prisma.user.findFirst({
+            where: {
+              accountInfo: {
+                path: ["phone"],
+                equals: destination,
+              },
+            },
+          });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    if (user.isBlacklisted) {
+      return res.status(403).json({ message: "User is blacklisted" });
+    }
+
+    const otp = generateOTP();
+    await createOTPRecord(user.id, type, destination, otp);
+
+    // Send OTP (with development mode support)
+    const sendResult = sendOTP(type, destination, otp);
+
+    res.json({
+      message: "OTP sent successfully",
+      ...(sendResult.devMode && { dev: sendResult.devMode }),
+    });
+  } catch (err) {
+    console.error("OTP Request Error:", err);
+    res.status(500).json({ message: "Server error", error: err.message });
+  }
+});
+
+// Verify OTP and login
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const { type, destination, otp } = req.body;
+    if (!type || !destination || !otp) {
+      return res
+        .status(400)
+        .json({ message: "Type, destination and OTP are required" });
+    }
+
+    // Find user
+    const user =
+      type === "email"
+        ? await prisma.user.findUnique({ where: { email: destination } })
+        : await prisma.user.findFirst({
+            where: {
+              accountInfo: {
+                path: ["phone"],
+                equals: destination,
+              },
+            },
+          });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Find latest unexpired and unconsumed OTP
+    const otpRecord = await prisma.otpCode.findFirst({
+      where: {
+        userId: user.id,
+        channel: type,
+        destination,
+        expiresAt: { gt: new Date() },
+        consumedAt: null,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (!otpRecord) {
+      return res.status(400).json({ message: "Invalid or expired OTP" });
+    }
+
+    // Verify OTP
+    const isValid = await verifyOTP(otp, otpRecord.codeHash);
+    if (!isValid) {
+      // Increment attempt count
+      await prisma.otpCode.update({
+        where: { id: otpRecord.id },
+        data: { attemptCount: { increment: 1 } },
+      });
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // Mark OTP as consumed
+    await prisma.otpCode.update({
+      where: { id: otpRecord.id },
+      data: { consumedAt: new Date() },
+    });
+
+    // Generate JWT token
+    const token = jwt.sign(
+      { id: user.id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "24h" }
+    );
+
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (err) {
+    console.error("OTP Verification Error:", err);
+    res.status(500).json({ message: "Server error", error: err.message });
+  }
 });
 
 module.exports = router;
