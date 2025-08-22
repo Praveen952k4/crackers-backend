@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const { prisma } = require("../lib/prisma");
+const { sendEmail, generateOTPEmailContent } = require("./email");
 
 // Generate a random 6-digit OTP
 function generateOTP() {
@@ -39,12 +40,31 @@ const isDevelopment =
   process.env.NODE_ENV === "development" || process.env.MODE === "development";
 
 // Send OTP (with development mode support)
-function sendOTP(channel, destination, otp) {
-  console.log(
-    `[OTP Service] Sending OTP: ${otp} to ${destination} via ${channel}`
-  );
+async function sendOTP(channel, destination, otp) {
+  // Always log in development mode
+  if (isDevelopment) {
+    console.log(
+      `[OTP Service] Sending OTP: ${otp} to ${destination} via ${channel}`
+    );
+  }
+
+  let success = true;
+
+  // If it's email and SMTP is configured, send actual email
+  if (channel === "email") {
+    const emailContent = generateOTPEmailContent(otp);
+    success = await sendEmail({
+      to: destination,
+      subject: "CrackersCraze Login OTP",
+      html: emailContent,
+    });
+  } else if (channel === "phone") {
+    // Phone OTP integration can be added here
+    console.log("Phone OTP sending not implemented yet");
+  }
+
   return {
-    success: true,
+    success,
     devMode: isDevelopment ? { otp } : undefined,
   };
 }
