@@ -12,10 +12,46 @@ const {
 const router = express.Router();
 
 // Register
+// router.post("/register", async (req, res) => {
+//   try {
+//     const { username, email, password, role, accountInfo, addresses } =
+//       req.body;
+
+//     const existing = await prisma.user.findFirst({
+//       where: { OR: [{ email }, { username }] },
+//       select: { id: true },
+//     });
+//     if (existing)
+//       return res.status(400).json({ message: "User already exists" });
+
+//     const hashedPassword = await bcrypt.hash(password, 10);
+
+//     const created = await prisma.user.create({
+//       data: {
+//         username,
+//         email,
+//         password: hashedPassword,
+//         role,
+//         accountInfo: accountInfo || null,
+//         addresses: Array.isArray(addresses) ? addresses : null,
+//       },
+//       select: { id: true, role: true, username: true },
+//     });
+
+//     if (role === "customer") {
+//       await prisma.customer.create({ data: { userId: created.id } });
+//     }
+
+//     res.status(201).json({ message: "User registered successfully" });
+//   } catch (err) {
+//     res.status(500).json({ message: "Server error", error: err.message });
+//   }
+// });
+
+// Register With OTP
 router.post("/register", async (req, res) => {
   try {
-    const { username, email, password, role, accountInfo, addresses } =
-      req.body;
+    const { username, email, type, role } = req.body;
 
     const existing = await prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
@@ -24,13 +60,14 @@ router.post("/register", async (req, res) => {
     if (existing)
       return res.status(400).json({ message: "User already exists" });
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-
+    const hashedPassword = await bcrypt.hash("password", 10);
+    // let emailOrPhone = type == 'email' ? 'email' : 'phone';
+    
     const created = await prisma.user.create({
       data: {
         username,
         email,
-        password: hashedPassword,
+        // password: hashedPassword,
         role,
         accountInfo: accountInfo || null,
         addresses: Array.isArray(addresses) ? addresses : null,
@@ -199,13 +236,13 @@ router.post("/verify-otp", async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: "24h" }
     );
-
+    let emailOrPhone = type == 'email' ? 'email' : 'phone'; 
     res.json({
       token,
       user: {
         id: user.id,
         username: user.username,
-        email: user.email,
+        [emailOrPhone]: user.email,
         role: user.role,
       },
     });

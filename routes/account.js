@@ -33,7 +33,7 @@ router.put('/me', auth, async (req, res) => {
     delete updates.phone;
     console.log(updates);
     const user = await prisma.user.update({
-      where: { id: req.user.userId },
+      where: { id: id },
       data: updates,
       select: { id: true, username: true, email: true, role: true, accountInfo: true, supplierInfo: true, transporterInfo: true, addresses: true, isActive: true, isBlacklisted: true, createdAt: true }
     });
