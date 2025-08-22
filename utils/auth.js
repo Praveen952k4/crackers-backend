@@ -51,17 +51,17 @@ async function sendOTP(channel, destination, otp) {
   let success = true;
 
   // If it's email and SMTP is configured, send actual email
-  if (channel === "email") {
-    const emailContent = generateOTPEmailContent(otp);
-    success = await sendEmail({
-      to: destination,
-      subject: "CrackersCraze Login OTP",
-      html: emailContent,
-    });
-  } else if (channel === "phone") {
-    // Phone OTP integration can be added here
-    console.log("Phone OTP sending not implemented yet");
-  }
+  // if (channel === "email") {
+  //   const emailContent = generateOTPEmailContent(otp);
+  //   success = await sendEmail({
+  //     to: destination,
+  //     subject: "CrackersCraze Login OTP",
+  //     html: emailContent,
+  //   });
+  // } else if (channel === "phone") {
+  //   // Phone OTP integration can be added here
+  //   console.log("Phone OTP sending not implemented yet");
+  // }
 
   return {
     success,
