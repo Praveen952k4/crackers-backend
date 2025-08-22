@@ -51,28 +51,46 @@ const router = express.Router();
 // Register With OTP
 router.post("/register", async (req, res) => {
   try {
-    const { username, email, type, role } = req.body;
+    const { email, phoneNumber, type, role, accountInfo, addresses } = req.body;
 
+    // At least one of email or phone number is required
+    if (!email && !phoneNumber) {
+      return res
+        .status(400)
+        .json({ message: "Either email or phone number is required" });
+    }
+
+    // Check for existing user with either email or phone
     const existing = await prisma.user.findFirst({
-      where: { OR: [{ email }, { username }] },
+      where: {
+        OR: [
+          ...(email ? [{ email }] : []),
+          ...(phoneNumber ? [{ phoneNumber }] : []),
+        ],
+      },
       select: { id: true },
     });
+
     if (existing)
       return res.status(400).json({ message: "User already exists" });
 
     const hashedPassword = await bcrypt.hash("password", 10);
     // let emailOrPhone = type == 'email' ? 'email' : 'phone';
-    
+
     const created = await prisma.user.create({
       data: {
-        username,
-        email,
-        // password: hashedPassword,
+        email: email || null,
+        phoneNumber: phoneNumber || null,
+        password: hashedPassword,
         role,
-        accountInfo: accountInfo || null,
+        accountInfo: {
+          ...(accountInfo || {}),
+          ...(phoneNumber ? { phone: phoneNumber } : {}),
+          ...(email ? { email } : {}),
+        },
         addresses: Array.isArray(addresses) ? addresses : null,
       },
-      select: { id: true, role: true, username: true },
+      select: { id: true, role: true },
     });
 
     if (role === "customer") {
@@ -88,8 +106,24 @@ router.post("/register", async (req, res) => {
 // Login
 router.post("/login", async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const user = await prisma.user.findUnique({ where: { email } });
+    const { email, phoneNumber, password } = req.body;
+
+    // At least one of email or phone number is required
+    if (!email && !phoneNumber) {
+      return res
+        .status(400)
+        .json({ message: "Either email or phone number is required" });
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(email ? [{ email }] : []),
+          ...(phoneNumber ? [{ phoneNumber }] : []),
+        ],
+      },
+    });
+
     if (!user) return res.status(400).json({ message: "Invalid credentials" });
     if (user.isBlacklisted)
       return res.status(403).json({ message: "User is blacklisted" });
@@ -103,7 +137,12 @@ router.post("/login", async (req, res) => {
     );
     res.json({
       token,
-      user: { id: user.id, username: user.username, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+      },
     });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
@@ -132,18 +171,15 @@ router.post("/request-otp", async (req, res) => {
         .json({ message: "Invalid type. Must be email or phone" });
     }
 
-    // Find user by email or phone (stored in accountInfo)
-    const user =
-      type === "email"
-        ? await prisma.user.findUnique({ where: { email: destination } })
-        : await prisma.user.findFirst({
-            where: {
-              accountInfo: {
-                path: ["phone"],
-                equals: destination,
-              },
-            },
-          });
+    // Find user by email or phone
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: type === "email" ? destination : undefined },
+          { phoneNumber: type === "phone" ? destination : undefined },
+        ],
+      },
+    });
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
@@ -181,17 +217,14 @@ router.post("/verify-otp", async (req, res) => {
     }
 
     // Find user
-    const user =
-      type === "email"
-        ? await prisma.user.findUnique({ where: { email: destination } })
-        : await prisma.user.findFirst({
-            where: {
-              accountInfo: {
-                path: ["phone"],
-                equals: destination,
-              },
-            },
-          });
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: type === "email" ? destination : undefined },
+          { phoneNumber: type === "phone" ? destination : undefined },
+        ],
+      },
+    });
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
@@ -236,13 +269,13 @@ router.post("/verify-otp", async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: "24h" }
     );
-    let emailOrPhone = type == 'email' ? 'email' : 'phone'; 
+    let emailOrPhone = type === "email" ? "email" : "phoneNumber";
     res.json({
       token,
       user: {
         id: user.id,
-        username: user.username,
-        [emailOrPhone]: user.email,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
         role: user.role,
       },
     });

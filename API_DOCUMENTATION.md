@@ -60,7 +60,7 @@ Register a new user.
 
 ```json
 {
-  "username": "john_doe",
+  "email": "john@example.com",
   "password": "securepassword123",
   "role": "customer",
   "accountInfo": {
@@ -83,7 +83,7 @@ Register a new user.
   "message": "User registered successfully",
   "user": {
     "_id": "64f8a1b2c3d4e5f6a7b8c9d0",
-    "username": "john_doe",
+    "email": "john@example.com",
     "role": "customer",
     "accountInfo": {
       "firstName": "John",

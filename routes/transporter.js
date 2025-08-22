@@ -1,147 +1,212 @@
-const express = require('express');
-const { auth, requireTransporter } = require('../middleware/auth');
-const { prisma } = require('../lib/prisma');
+const express = require("express");
+const { auth, requireTransporter } = require("../middleware/auth");
+const { prisma } = require("../lib/prisma");
 
 const router = express.Router();
 
 // ==================== PROFILE MANAGEMENT ====================
 
 // Get transporter profile
-router.get('/profile', auth, requireTransporter, async (req, res) => {
+router.get("/profile", auth, requireTransporter, async (req, res) => {
   try {
     const transporter = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: { id: true, username: true, email: true, transporterInfo: true }
+      select: {
+        id: true,
+        email: true,
+        phoneNumber: true,
+        transporterInfo: true,
+      },
     });
-    
+
     if (!transporter) {
-      return res.status(404).json({ message: 'Transporter not found' });
+      return res.status(404).json({ message: "Transporter not found" });
     }
-    
+
     res.json(transporter);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
 // Update transporter profile
-router.put('/profile', auth, requireTransporter, async (req, res) => {
+router.put("/profile", auth, requireTransporter, async (req, res) => {
   try {
     const { transporterInfo } = req.body;
     const transporter = await prisma.user.update({
       where: { id: req.user.userId },
       data: { transporterInfo },
-      select: { id: true, transporterInfo: true }
+      select: { id: true, transporterInfo: true },
     });
-    
-    res.json({ message: 'Profile updated successfully', transporter });
+
+    res.json({ message: "Profile updated successfully", transporter });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
 // ==================== DELIVERY MANAGEMENT ====================
 
 // Get assigned deliveries
-router.get('/deliveries', auth, requireTransporter, async (req, res) => {
+router.get("/deliveries", auth, requireTransporter, async (req, res) => {
   try {
     const { page = 1, limit = 10, status } = req.query;
-    
-    const where = { assignedTransporterUserId: req.user.userId, ...(status ? { status } : {}) };
+
+    const where = {
+      assignedTransporterUserId: req.user.userId,
+      ...(status ? { status } : {}),
+    };
     const [deliveries, total] = await Promise.all([
       prisma.delivery.findMany({
         where,
-        include: { order: { select: { orderCode: true, customerDetails: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: {
+          order: { select: { orderCode: true, customerDetails: true } },
+        },
+        orderBy: { createdAt: "desc" },
         take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit)
+        skip: (Number(page) - 1) * Number(limit),
       }),
-      prisma.delivery.count({ where })
+      prisma.delivery.count({ where }),
     ]);
-    
+
     res.json({
       deliveries,
       totalPages: Math.ceil(total / limit),
       currentPage: parseInt(page),
-      total
+      total,
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
 // Get delivery by ID
-router.get('/deliveries/:deliveryId', auth, requireTransporter, async (req, res) => {
-  try {
-    const delivery = await prisma.delivery.findFirst({
-      where: { id: req.params.deliveryId, assignedTransporterUserId: req.user.userId },
-      include: { order: { select: { orderCode: true, customerDetails: true } } }
-    });
-    
-    if (!delivery) {
-      return res.status(404).json({ message: 'Delivery not found' });
+router.get(
+  "/deliveries/:deliveryId",
+  auth,
+  requireTransporter,
+  async (req, res) => {
+    try {
+      const delivery = await prisma.delivery.findFirst({
+        where: {
+          id: req.params.deliveryId,
+          assignedTransporterUserId: req.user.userId,
+        },
+        include: {
+          order: { select: { orderCode: true, customerDetails: true } },
+        },
+      });
+
+      if (!delivery) {
+        return res.status(404).json({ message: "Delivery not found" });
+      }
+
+      res.json(delivery);
+    } catch (error) {
+      res.status(500).json({ message: "Server error", error: error.message });
     }
-    
-    res.json(delivery);
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
   }
-});
+);
 
 // Update delivery status
-router.patch('/deliveries/:deliveryId/status', auth, requireTransporter, async (req, res) => {
-  try {
-    const { status } = req.body;
-    
-    const delivery = await prisma.delivery.update({
-      where: { id: req.params.deliveryId },
-      data: {
-        status,
-        deliveryDate: status === 'delivered' ? new Date() : undefined
-      },
-      include: { order: { select: { orderCode: true, customerDetails: true } } }
-    });
-    
-    if (!delivery) {
-      return res.status(404).json({ message: 'Delivery not found' });
+router.patch(
+  "/deliveries/:deliveryId/status",
+  auth,
+  requireTransporter,
+  async (req, res) => {
+    try {
+      const { status } = req.body;
+
+      const delivery = await prisma.delivery.update({
+        where: { id: req.params.deliveryId },
+        data: {
+          status,
+          deliveryDate: status === "delivered" ? new Date() : undefined,
+        },
+        include: {
+          order: { select: { orderCode: true, customerDetails: true } },
+        },
+      });
+
+      if (!delivery) {
+        return res.status(404).json({ message: "Delivery not found" });
+      }
+
+      res.json({ message: "Delivery status updated successfully", delivery });
+    } catch (error) {
+      res.status(500).json({ message: "Server error", error: error.message });
     }
-    
-    res.json({ message: 'Delivery status updated successfully', delivery });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
   }
-});
+);
 
 // ==================== DASHBOARD STATISTICS ====================
 
 // Get transporter dashboard statistics
-router.get('/dashboard', auth, requireTransporter, async (req, res) => {
+router.get("/dashboard", auth, requireTransporter, async (req, res) => {
   try {
-    const [totalDeliveries, assignedDeliveries, inTransitDeliveries, completedDeliveries, recentDeliveries, todayDeliveries] = await Promise.all([
-      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId } }),
-      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, status: 'assigned' } }),
-      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, status: 'in_transit' } }),
-      prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, status: 'delivered' } }),
-      prisma.delivery.findMany({ where: { assignedTransporterUserId: req.user.userId }, include: { order: { select: { orderCode: true, customerDetails: true } } }, orderBy: { createdAt: 'desc' }, take: 5 }),
+    const [
+      totalDeliveries,
+      assignedDeliveries,
+      inTransitDeliveries,
+      completedDeliveries,
+      recentDeliveries,
+      todayDeliveries,
+    ] = await Promise.all([
+      prisma.delivery.count({
+        where: { assignedTransporterUserId: req.user.userId },
+      }),
+      prisma.delivery.count({
+        where: {
+          assignedTransporterUserId: req.user.userId,
+          status: "assigned",
+        },
+      }),
+      prisma.delivery.count({
+        where: {
+          assignedTransporterUserId: req.user.userId,
+          status: "in_transit",
+        },
+      }),
+      prisma.delivery.count({
+        where: {
+          assignedTransporterUserId: req.user.userId,
+          status: "delivered",
+        },
+      }),
+      prisma.delivery.findMany({
+        where: { assignedTransporterUserId: req.user.userId },
+        include: {
+          order: { select: { orderCode: true, customerDetails: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
       (async () => {
-        const start = new Date(); start.setHours(0,0,0,0);
-        const end = new Date(); end.setHours(23,59,59,999);
-        return prisma.delivery.count({ where: { assignedTransporterUserId: req.user.userId, createdAt: { gte: start, lt: end } } });
-      })()
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const end = new Date();
+        end.setHours(23, 59, 59, 999);
+        return prisma.delivery.count({
+          where: {
+            assignedTransporterUserId: req.user.userId,
+            createdAt: { gte: start, lt: end },
+          },
+        });
+      })(),
     ]);
-    
+
     res.json({
       statistics: {
         totalDeliveries,
         assignedDeliveries,
         inTransitDeliveries,
         completedDeliveries,
-        todayDeliveries
+        todayDeliveries,
       },
-      recentDeliveries
+      recentDeliveries,
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
