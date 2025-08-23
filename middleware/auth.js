@@ -1,39 +1,56 @@
-const jwt = require('jsonwebtoken');
+const jwt = require("jsonwebtoken");
+const { prisma } = require("../lib/prisma");
 
-const auth = (req, res, next) => {
+const auth = async (req, res, next) => {
   try {
-    const token = req.header('Authorization')?.replace('Bearer ', '');
+    const token = req.header("Authorization")?.replace("Bearer ", "");
+
     if (!token) {
-      return res.status(401).json({ message: 'No token, authorization denied' });
+      return res.status(401).json({ message: "No auth token" });
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: {
+        id: true,
+        role: true,
+        isBlacklisted: true,
+      },
+    });
+
+    if (!user || user.isBlacklisted) {
+      throw new Error();
+    }
+
+    req.user = { userId: user.id, role: user.role };
     next();
-  } catch (err) {
-    res.status(401).json({ message: 'Token is not valid' });
+  } catch (error) {
+    res.status(401).json({ message: "Please authenticate" });
   }
 };
 
 const requireRole = (roles) => {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(401).json({ message: 'Authentication required' });
+      return res.status(401).json({ message: "Authentication required" });
     }
-    
+
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
+      return res
+        .status(403)
+        .json({ message: "Access denied. Insufficient permissions." });
     }
-    
+
     next();
   };
 };
 
-const requireAdmin = requireRole(['admin']);
-const requireSupplier = requireRole(['supplier']);
-const requireCustomer = requireRole(['customer']);
-const requireTransporter = requireRole(['transporter']);
-const requireAdminOrSupplier = requireRole(['admin', 'supplier']);
+const requireAdmin = requireRole(["admin"]);
+const requireSupplier = requireRole(["supplier"]);
+const requireCustomer = requireRole(["customer"]);
+const requireTransporter = requireRole(["transporter"]);
+const requireAdminOrSupplier = requireRole(["admin", "supplier"]);
 
 module.exports = {
   auth,
@@ -42,5 +59,5 @@ module.exports = {
   requireSupplier,
   requireCustomer,
   requireTransporter,
-  requireAdminOrSupplier
+  requireAdminOrSupplier,
 };

@@ -110,7 +110,11 @@ router.get("/", auth, requireCustomer, async (req, res) => {
             name: true,
             description: true,
             category: true,
-            images: true,
+            image: true,
+            originalMRP: true,
+            isActive: true,
+            youtubeUrl: true,
+            stock: true,
             supplierPrices: {
               select: {
                 price: true,
