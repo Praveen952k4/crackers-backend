@@ -50,6 +50,45 @@ router.post("/add", auth, requireCustomer, async (req, res) => {
   }
 });
 
+// Remove item from cart
+router.delete(
+  "/remove/:cartItemId",
+  auth,
+  requireCustomer,
+  async (req, res) => {
+    try {
+      const { cartItemId } = req.params;
+
+      // Get customer profile
+      const customer = await prisma.customer.findUnique({
+        where: { userId: req.user.userId },
+      });
+      if (!customer)
+        return res.status(404).json({ message: "Customer profile not found" });
+
+      // Validate cart item exists and belongs to customer
+      const cartItem = await prisma.cart.findFirst({
+        where: {
+          id: cartItemId,
+          customerId: customer.id,
+        },
+      });
+
+      if (!cartItem)
+        return res.status(404).json({ message: "Cart item not found" });
+
+      // Delete cart item
+      await prisma.cart.delete({
+        where: { id: cartItemId },
+      });
+
+      res.json({ message: "Item removed from cart" });
+    } catch (error) {
+      res.status(500).json({ message: "Server error", error: error.message });
+    }
+  }
+);
+
 // Get cart items
 router.get("/", auth, requireCustomer, async (req, res) => {
   try {
@@ -61,11 +100,21 @@ router.get("/", auth, requireCustomer, async (req, res) => {
 
     const cartItems = await prisma.cart.findMany({
       where: { customerId: customer.id },
-      include: {
+      select: {
+        id: true,
+        quantity: true,
+        createdAt: true,
         product: {
-          include: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            category: true,
+            images: true,
             supplierPrices: {
-              include: {
+              select: {
+                price: true,
+                isAvailable: true,
                 supplier: {
                   select: {
                     shopName: true,
@@ -121,11 +170,9 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         },
       });
       if (!supplierPrice)
-        return res
-          .status(400)
-          .json({
-            message: `Product ${item.product.name} not available from selected supplier`,
-          });
+        return res.status(400).json({
+          message: `Product ${item.product.name} not available from selected supplier`,
+        });
 
       const lineTotal = supplierPrice.price * item.quantity;
       subtotal += lineTotal;
