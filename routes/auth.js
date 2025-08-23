@@ -311,6 +311,7 @@ router.post("/verify-otp", async (req, res) => {
     res.json({
       token,
       user: {
+        name: user.name,
         id: user.id,
         email: user.email,
         phoneNumber: user.phoneNumber,
