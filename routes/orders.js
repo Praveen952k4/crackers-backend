@@ -34,25 +34,60 @@ router.post("/compare", auth, requireCustomer, async (req, res) => {
       },
     });
 
-    const comparisonData = products.map((product) => ({
-      product: {
-        id: product.id,
-        name: product.name,
-        category: product.category,
-        originalMRP: product.originalMRP,
-      },
-      vendors: (product.supplierPrices || [])
-        .filter((sp) => sp.isAvailable)
-        .map((sp) => ({
-          supplierId: sp.supplier.user.id,
-          shopName: sp.supplier.shopName,
-          activeYears: sp.supplier.activeYears,
-          brandsProvided: sp.supplier.brandsProvided,
-          price: sp.price,
-          contactNumber: sp.supplier.user.phoneNumber,
-        }))
-        .sort((a, b) => a.price - b.price),
-    }));
+    const comparisonData = await Promise.all(
+      products.map(async (product) => {
+        const suppliers = await prisma.supplier.findMany({
+          where: {
+            supplierPrices: {
+              some: {
+                productId: product.id,
+                isAvailable: true,
+              },
+            },
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                phoneNumber: true,
+              },
+            },
+            supplierPrices: {
+              where: {
+                productId: product.id,
+                isAvailable: true,
+              },
+            },
+          },
+        });
+
+        return {
+          product: {
+            id: product.id,
+            name: product.name,
+            category: product.category,
+            price: {
+              mrp: product.price.mrp,
+              min: Math.min(...product.supplierPrices.map((sp) => sp.price)),
+              max: Math.max(...product.supplierPrices.map((sp) => sp.price)),
+            },
+          },
+          vendors: suppliers
+            .map((supplier) => ({
+              supplierId: supplier.userId,
+              supplierName: supplier.user.name,
+              shopName: supplier.shopName,
+              activeYears: supplier.activeYears,
+              brandsProvided: supplier.brandsProvided,
+              rating: supplier.rating,
+              price: supplier.supplierPrices[0].price,
+              contactNumber: supplier.user.phoneNumber,
+            }))
+            .sort((a, b) => a.price - b.price),
+        };
+      })
+    );
 
     res.json(comparisonData);
   } catch (error) {
@@ -111,26 +146,45 @@ router.post("/", auth, requireCustomer, async (req, res) => {
           .status(400)
           .json({ message: `Product ${item.productId} not found` });
 
-      const supplierPrice = await prisma.supplierPrice.findUnique({
+      const supplierPrice = await prisma.supplierPrice.findFirst({
         where: {
-          productId_supplierUserId: {
-            productId: item.productId,
-            supplierUserId: selectedSupplier,
+          productId: item.productId,
+          supplierId: supplier.supplier.id,
+          isAvailable: true,
+        },
+        include: {
+          product: {
+            select: {
+              name: true,
+              stock: true,
+            },
           },
         },
       });
-      if (!supplierPrice || !supplierPrice.isAvailable)
+
+      if (!supplierPrice)
         return res
           .status(400)
-          .json({ message: "Product not available from selected supplier" });
+          .json({
+            message: `Product ${supplierPrice.product.name} not available from selected supplier`,
+          });
+
+      // Check stock availability
+      if (supplierPrice.product.stock.available < item.quantity) {
+        return res
+          .status(400)
+          .json({
+            message: `Not enough stock for ${supplierPrice.product.name}`,
+          });
+      }
 
       const lineTotal = supplierPrice.price * item.quantity;
       subtotal += lineTotal;
       orderItems.push({
-        productId: item.productId,
+        product: { connect: { id: item.productId } },
+        supplier: { connect: { id: supplier.supplier.id } },
         quantity: item.quantity,
         price: supplierPrice.price,
-        supplierUserId: selectedSupplier,
       });
     }
 
@@ -181,20 +235,41 @@ router.post("/", auth, requireCustomer, async (req, res) => {
           createdOrder = await tx.order.create({
             data: {
               orderCode,
-              customerUserId: req.user.userId,
-              selectedSupplierUserId: selectedSupplier,
-              customerDetails,
+              customer: { connect: { id: customer.id } },
+              supplier: { connect: { id: supplier.supplier.id } },
               subtotal,
               discount,
               couponCode: couponCode ? String(couponCode).toUpperCase() : null,
               totalAmount,
-              items: { createMany: { data: orderItems } },
+              status: "pending",
+              customerDetails: {
+                name: customerName || customer.user.name,
+                phoneNumber: customerMobile || customer.user.phoneNumber,
+                whatsappNumber: customerWhatsapp || customer.whatsappNumber,
+                email: customerEmail || customer.user.email,
+                deliveryAddress: deliveryAddress || customer.addresses[0],
+              },
+              items: {
+                create: orderItems,
+              },
             },
-            select: {
-              id: true,
-              orderCode: true,
-              totalAmount: true,
-              status: true,
+            include: {
+              items: {
+                include: {
+                  product: true,
+                  supplier: true,
+                },
+              },
+              customer: {
+                include: {
+                  user: true,
+                },
+              },
+              supplier: {
+                include: {
+                  user: true,
+                },
+              },
             },
           });
           break;
@@ -211,16 +286,14 @@ router.post("/", auth, requireCustomer, async (req, res) => {
       return createdOrder;
     });
 
-    res
-      .status(201)
-      .json({
-        message: "Order placed successfully",
-        order: {
-          orderId: result.orderCode,
-          totalAmount: result.totalAmount,
-          status: result.status,
-        },
-      });
+    res.status(201).json({
+      message: "Order placed successfully",
+      order: {
+        orderId: result.orderCode,
+        totalAmount: result.totalAmount,
+        status: result.status,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -238,12 +311,39 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       prisma.order.findMany({
         where,
         include: {
-          customer: { select: { accountInfo: true, id: true } },
-          selectedSupplier: {
-            select: { supplierInfo: true, accountInfo: true, id: true },
+          customer: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
+          },
+          supplier: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
           },
           items: {
-            include: { product: { select: { name: true, category: true } } },
+            include: {
+              product: {
+                select: {
+                  name: true,
+                  category: true,
+                  images: true,
+                  price: true,
+                },
+              },
+            },
           },
         },
         orderBy: { createdAt: "desc" },
@@ -266,14 +366,36 @@ router.get("/", auth, requireAdmin, async (req, res) => {
 // Get customer orders
 router.get("/my-orders", auth, requireCustomer, async (req, res) => {
   try {
+    const customer = await prisma.customer.findUnique({
+      where: { userId: req.user.userId },
+    });
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
+
     const orders = await prisma.order.findMany({
-      where: { customerUserId: req.user.userId },
+      where: { customerId: customer.id },
       include: {
-        selectedSupplier: {
-          select: { supplierInfo: true, accountInfo: true, id: true },
+        supplier: {
+          include: {
+            user: {
+              select: {
+                name: true,
+                phoneNumber: true,
+              },
+            },
+          },
         },
         items: {
-          include: { product: { select: { name: true, category: true } } },
+          include: {
+            product: {
+              select: {
+                name: true,
+                category: true,
+                images: true,
+                price: true,
+              },
+            },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -287,12 +409,37 @@ router.get("/my-orders", auth, requireCustomer, async (req, res) => {
 // Get supplier orders
 router.get("/supplier-orders", auth, requireSupplier, async (req, res) => {
   try {
+    const supplier = await prisma.supplier.findUnique({
+      where: { userId: req.user.userId },
+    });
+    if (!supplier)
+      return res.status(404).json({ message: "Supplier profile not found" });
+
     const orders = await prisma.order.findMany({
-      where: { selectedSupplierUserId: req.user.userId },
+      where: { supplierId: supplier.id },
       include: {
-        customer: { select: { accountInfo: true, id: true } },
+        customer: {
+          include: {
+            user: {
+              select: {
+                name: true,
+                phoneNumber: true,
+                email: true,
+              },
+            },
+          },
+        },
         items: {
-          include: { product: { select: { name: true, category: true } } },
+          include: {
+            product: {
+              select: {
+                name: true,
+                category: true,
+                images: true,
+                price: true,
+              },
+            },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -309,13 +456,45 @@ router.get("/:orderId", auth, async (req, res) => {
     const order = await prisma.order.findUnique({
       where: { id: req.params.orderId },
       include: {
-        customer: { select: { accountInfo: true, id: true } },
-        selectedSupplier: {
-          select: { supplierInfo: true, accountInfo: true, id: true },
+        customer: {
+          include: {
+            user: {
+              select: {
+                name: true,
+                email: true,
+                phoneNumber: true,
+              },
+            },
+          },
+        },
+        supplier: {
+          include: {
+            user: {
+              select: {
+                name: true,
+                email: true,
+                phoneNumber: true,
+              },
+            },
+          },
         },
         items: {
-          include: { product: { select: { name: true, category: true } } },
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                category: true,
+                description: true,
+                images: true,
+                price: true,
+                specifications: true,
+              },
+            },
+            supplier: true,
+          },
         },
+        coupon: true,
         delivery: true,
       },
     });

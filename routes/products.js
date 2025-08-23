@@ -59,12 +59,14 @@ router.get("/", async (req, res) => {
                   shopName: true,
                   activeYears: true,
                   brandsProvided: true,
+                  user: {
+                    select: {
+                      name: true,
+                      email: true,
+                      phoneNumber: true,
+                    },
+                  },
                 },
-              },
-            },
-            include: {
-              supplier: {
-                select: { supplierInfo: true, accountInfo: true, id: true },
               },
             },
           },
@@ -105,11 +107,21 @@ router.get("/:productId", async (req, res) => {
         supplierPrices: {
           include: {
             supplier: {
-              select: { supplierInfo: true, accountInfo: true, id: true },
+              select: {
+                shopName: true,
+                activeYears: true,
+                brandsProvided: true,
+                user: {
+                  select: {
+                    name: true,
+                    email: true,
+                    phoneNumber: true,
+                  },
+                },
+              },
             },
           },
         },
-        createdBy: { select: { accountInfo: true, id: true } },
       },
     });
 
@@ -245,19 +257,20 @@ router.post(
       if (!product)
         return res.status(404).json({ message: "Product not found" });
 
-      const supplier = await prisma.user.findUnique({
-        where: { id: req.user.userId },
+      const supplier = await prisma.supplier.findUnique({
+        where: { userId: req.user.userId },
       });
+      if (!supplier) {
+        return res.status(404).json({ message: "Supplier profile not found" });
+      }
+
       try {
         await prisma.supplierPrice.create({
           data: {
-            productId: product.id,
-            supplierUserId: req.user.userId,
+            product: { connect: { id: product.id } },
+            supplier: { connect: { id: supplier.id } },
             price: Number(price),
             isAvailable: Boolean(isAvailable),
-            shopName: supplier?.supplierInfo?.shopName || null,
-            activeYears: supplier?.supplierInfo?.activeYears || null,
-            brandsProvided: supplier?.supplierInfo?.brandsProvided || [],
           },
         });
       } catch (e) {
@@ -288,24 +301,25 @@ router.put(
   async (req, res) => {
     try {
       const { price, isAvailable } = req.body;
-      const existing = await prisma.supplierPrice.findUnique({
+      const supplier = await prisma.supplier.findUnique({
+        where: { userId: req.user.userId },
+      });
+      if (!supplier) {
+        return res.status(404).json({ message: "Supplier profile not found" });
+      }
+
+      const existing = await prisma.supplierPrice.findFirst({
         where: {
-          productId_supplierUserId: {
-            productId: req.params.productId,
-            supplierUserId: req.user.userId,
-          },
+          productId: req.params.productId,
+          supplierId: supplier.id,
         },
       });
-      if (!existing)
+      if (!existing) {
         return res.status(404).json({ message: "Supplier price not found" });
+      }
 
       await prisma.supplierPrice.update({
-        where: {
-          productId_supplierUserId: {
-            productId: req.params.productId,
-            supplierUserId: req.user.userId,
-          },
-        },
+        where: { id: existing.id },
         data: {
           price: price !== undefined ? Number(price) : undefined,
           isAvailable:
@@ -331,23 +345,25 @@ router.delete(
   requireSupplier,
   async (req, res) => {
     try {
-      const existing = await prisma.supplierPrice.findUnique({
+      const supplier = await prisma.supplier.findUnique({
+        where: { userId: req.user.userId },
+      });
+      if (!supplier) {
+        return res.status(404).json({ message: "Supplier profile not found" });
+      }
+
+      const existing = await prisma.supplierPrice.findFirst({
         where: {
-          productId_supplierUserId: {
-            productId: req.params.productId,
-            supplierUserId: req.user.userId,
-          },
+          productId: req.params.productId,
+          supplierId: supplier.id,
         },
       });
-      if (!existing)
+      if (!existing) {
         return res.status(404).json({ message: "Supplier price not found" });
+      }
+
       await prisma.supplierPrice.delete({
-        where: {
-          productId_supplierUserId: {
-            productId: req.params.productId,
-            supplierUserId: req.user.userId,
-          },
-        },
+        where: { id: existing.id },
       });
       res.json({ message: "Supplier price removed successfully" });
     } catch (error) {
