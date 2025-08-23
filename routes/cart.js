@@ -1,64 +1,112 @@
-const express = require('express');
-const { auth, requireCustomer } = require('../middleware/auth');
-const { prisma } = require('../lib/prisma');
+const express = require("express");
+const { auth, requireCustomer } = require("../middleware/auth");
+const { prisma } = require("../lib/prisma");
 
 const router = express.Router();
 
 // Add item to cart
-router.post('/add', auth, requireCustomer, async (req, res) => {
+router.post("/add", auth, requireCustomer, async (req, res) => {
   try {
     const { productId, quantity } = req.body;
     if (!productId || !quantity || quantity <= 0) {
-      return res.status(400).json({ message: 'Invalid productId or quantity' });
+      return res.status(400).json({ message: "Invalid productId or quantity" });
     }
+
+    // Get customer profile
+    const customer = await prisma.customer.findUnique({
+      where: { userId: req.user.userId },
+    });
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
 
     // Validate product exists
-    const product = await prisma.product.findUnique({ where: { id: productId } });
-    if (!product) return res.status(400).json({ message: 'Product not found' });
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+    });
+    if (!product) return res.status(400).json({ message: "Product not found" });
 
-    const existing = await prisma.cart.findFirst({ where: { userId: req.user.userId, productId } });
+    const existing = await prisma.cart.findFirst({
+      where: { customerId: customer.id, productId },
+    });
+
     if (existing) {
-      await prisma.cart.update({ where: { id: existing.id }, data: { quantity: existing.quantity + quantity } });
+      await prisma.cart.update({
+        where: { id: existing.id },
+        data: { quantity: existing.quantity + quantity },
+      });
     } else {
-      await prisma.cart.create({ data: { userId: req.user.userId, productId, quantity } });
+      await prisma.cart.create({
+        data: {
+          customerId: customer.id,
+          productId,
+          quantity,
+        },
+      });
     }
 
-    res.json({ message: 'Item added to cart' });
+    res.json({ message: "Item added to cart" });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
 // Get cart items
-router.get('/', auth, requireCustomer, async (req, res) => {
+router.get("/", auth, requireCustomer, async (req, res) => {
   try {
-    const cartItems = await prisma.cart.findMany({
+    const customer = await prisma.customer.findUnique({
       where: { userId: req.user.userId },
-      include: { product: true },
-      orderBy: { createdAt: 'asc' }
+    });
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
+
+    const cartItems = await prisma.cart.findMany({
+      where: { customerId: customer.id },
+      include: {
+        product: {
+          include: {
+            supplierPrices: {
+              include: {
+                supplier: {
+                  select: {
+                    shopName: true,
+                    activeYears: true,
+                    brandsProvided: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "asc" },
     });
     res.json(cartItems);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
 // Checkout: create order from cart
-router.post('/checkout', auth, requireCustomer, async (req, res) => {
+router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
     const { selectedSupplier, couponCode } = req.body;
 
-    if (!selectedSupplier) return res.status(400).json({ message: 'Supplier is required' });
+    if (!selectedSupplier)
+      return res.status(400).json({ message: "Supplier is required" });
 
     // Validate supplier
-    const supplier = await prisma.user.findUnique({ where: { id: selectedSupplier, role: 'supplier', isActive: true } });
-    if (!supplier) return res.status(400).json({ message: 'Invalid supplier selected' });
+    const supplier = await prisma.user.findUnique({
+      where: { id: selectedSupplier, role: "supplier", isActive: true },
+    });
+    if (!supplier)
+      return res.status(400).json({ message: "Invalid supplier selected" });
 
     const cartItems = await prisma.cart.findMany({
       where: { userId: req.user.userId },
-      include: { product: true }
+      include: { product: true },
     });
-    if (!cartItems.length) return res.status(400).json({ message: 'Cart is empty' });
+    if (!cartItems.length)
+      return res.status(400).json({ message: "Cart is empty" });
 
     let subtotal = 0;
     const orderItemsData = [];
@@ -66,9 +114,18 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
     // Gather supplier prices and calculate subtotal
     for (const item of cartItems) {
       const supplierPrice = await prisma.supplierPrice.findFirst({
-        where: { productId: item.productId, supplierUserId: selectedSupplier, isAvailable: true }
+        where: {
+          productId: item.productId,
+          supplierUserId: selectedSupplier,
+          isAvailable: true,
+        },
       });
-      if (!supplierPrice) return res.status(400).json({ message: `Product ${item.product.name} not available from selected supplier` });
+      if (!supplierPrice)
+        return res
+          .status(400)
+          .json({
+            message: `Product ${item.product.name} not available from selected supplier`,
+          });
 
       const lineTotal = supplierPrice.price * item.quantity;
       subtotal += lineTotal;
@@ -77,7 +134,7 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
         productId: item.productId,
         quantity: item.quantity,
         price: supplierPrice.price,
-        supplierUserId: selectedSupplier
+        supplierUserId: selectedSupplier,
       });
     }
 
@@ -88,10 +145,20 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
       const code = couponCode.toUpperCase();
       const coupon = await prisma.coupon.findUnique({ where: { code } });
       const now = new Date();
-      if (coupon && coupon.isActive && now >= coupon.startDate && now <= coupon.endDate && (coupon.usageLimit === -1 || coupon.usedCount < coupon.usageLimit)) {
-        discount = coupon.discountType === 'fixed'
-          ? coupon.discountValue
-          : Math.min((subtotal * coupon.discountValue) / 100, coupon.maxDiscount || Infinity);
+      if (
+        coupon &&
+        coupon.isActive &&
+        now >= coupon.startDate &&
+        now <= coupon.endDate &&
+        (coupon.usageLimit === -1 || coupon.usedCount < coupon.usageLimit)
+      ) {
+        discount =
+          coupon.discountType === "fixed"
+            ? coupon.discountValue
+            : Math.min(
+                (subtotal * coupon.discountValue) / 100,
+                coupon.maxDiscount || Infinity
+              );
         discount = Math.min(discount, subtotal);
         couponToUpdate = coupon;
       }
@@ -103,16 +170,17 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
     const generateOrderCode = () => {
       const d = new Date();
       const y = d.getFullYear().toString().slice(-2);
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const suffix = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const suffix = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
       return `ORD${y}${m}${day}${suffix}`;
     };
 
     // Transaction: create order, order items, increment coupon usage, delete cart
     const order = await prisma.$transaction(async (tx) => {
       let createdOrder;
-      for (let i = 0; i < 5; i++) { // retry to avoid duplicate order codes
+      for (let i = 0; i < 5; i++) {
+        // retry to avoid duplicate order codes
         const orderCode = generateOrderCode();
         try {
           createdOrder = await tx.order.create({
@@ -124,9 +192,9 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
               discount,
               couponCode: couponCode ? couponCode.toUpperCase() : null,
               totalAmount,
-              items: { createMany: { data: orderItemsData } }
+              items: { createMany: { data: orderItemsData } },
             },
-            include: { items: true }
+            include: { items: true },
           });
           break;
         } catch (e) {
@@ -135,7 +203,10 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
       }
 
       if (couponToUpdate) {
-        await tx.coupon.update({ where: { id: couponToUpdate.id }, data: { usedCount: { increment: 1 } } });
+        await tx.coupon.update({
+          where: { id: couponToUpdate.id },
+          data: { usedCount: { increment: 1 } },
+        });
       }
 
       await tx.cart.deleteMany({ where: { userId: req.user.userId } });
@@ -143,10 +214,9 @@ router.post('/checkout', auth, requireCustomer, async (req, res) => {
       return createdOrder;
     });
 
-    res.json({ message: 'Order placed successfully', order });
-
+    res.json({ message: "Order placed successfully", order });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 

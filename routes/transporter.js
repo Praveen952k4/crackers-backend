@@ -9,21 +9,30 @@ const router = express.Router();
 // Get transporter profile
 router.get("/profile", auth, requireTransporter, async (req, res) => {
   try {
-    const transporter = await prisma.user.findUnique({
+    const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: {
-        id: true,
-        email: true,
-        phoneNumber: true,
-        transporterInfo: true,
+      include: {
+        transporter: true,
       },
     });
 
-    if (!transporter) {
-      return res.status(404).json({ message: "Transporter not found" });
+    if (!user || !user.transporter) {
+      return res.status(404).json({ message: "Transporter profile not found" });
     }
 
-    res.json(transporter);
+    const profile = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      isFullyRegistered: user.isFullyRegistered,
+      vehicleName: user.transporter.vehicleName,
+      vehicleNumber: user.transporter.vehicleNumber,
+      driverContactNumber: user.transporter.driverContactNumber,
+      cleanerContactNumber: user.transporter.cleanerContactNumber,
+    };
+
+    res.json(profile);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -32,14 +41,42 @@ router.get("/profile", auth, requireTransporter, async (req, res) => {
 // Update transporter profile
 router.put("/profile", auth, requireTransporter, async (req, res) => {
   try {
-    const { transporterInfo } = req.body;
-    const transporter = await prisma.user.update({
-      where: { id: req.user.userId },
-      data: { transporterInfo },
-      select: { id: true, transporterInfo: true },
-    });
+    const {
+      name,
+      vehicleName,
+      vehicleNumber,
+      driverContactNumber,
+      cleanerContactNumber,
+    } = req.body;
 
-    res.json({ message: "Profile updated successfully", transporter });
+    const [user, transporter] = await prisma.$transaction([
+      // Update user basic info
+      prisma.user.update({
+        where: { id: req.user.userId },
+        data: {
+          name,
+          isFullyRegistered: true,
+        },
+      }),
+      // Update transporter specific info
+      prisma.transporter.update({
+        where: { userId: req.user.userId },
+        data: {
+          vehicleName,
+          vehicleNumber,
+          driverContactNumber,
+          cleanerContactNumber,
+        },
+      }),
+    ]);
+
+    res.json({
+      message: "Profile updated successfully",
+      profile: {
+        ...user,
+        ...transporter,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }

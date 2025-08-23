@@ -48,165 +48,188 @@ enum ContactStatus {
   closed
 }
 
+// Base User table for authentication and basic info
 model User {
-  id             String   @id @default(uuid())
-  email          String   @unique
-  phoneNumber    String?  @unique
-  password       String
-  role           Role
-  isBlacklisted  Boolean  @default(false)
-  isActive       Boolean  @default(true)
-  accountInfo    Json?
-  supplierInfo   Json?
-  transporterInfo Json?
-  addresses      Json?    // store array of addresses
+  id                String    @id @default(uuid())
+  name             String
+  email            String?   @unique
+  phoneNumber      String    @unique
+  password         String
+  role             Role
+  isBlacklisted    Boolean   @default(false)
+  isFullyRegistered Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  // Relations
-  createdProducts Product[]      @relation("UserCreatedProducts")
-  ordersCustomer  Order[]        @relation("OrderCustomer")
-  ordersSupplier  Order[]        @relation("OrderSupplier")
-  deliveriesAssigned Delivery[]  @relation("DeliveryAssignedTransporter")
-  supplierPrices  SupplierPrice[]
-  contactsReplied Contact[]      @relation("ContactRepliedBy")
-  couponsCreated  Coupon[]       @relation("CouponCreatedBy")
-  customer        Customer?
-  otpCodes        OtpCode[]      // <--- ADD THIS
-  suppliedOrderItems OrderItem[] @relation("OrderItemSupplier") // <--- ADD THIS
+  // Role specific relations
+  customer         Customer?
+  supplier         Supplier?
+  transporter      Transporter?
+  
+  // Common relations
+  ordersPlaced     Order[]        @relation("OrderCustomer")
+  ordersReceived   Order[]        @relation("OrderSupplier")
+  deliveriesAssigned Delivery[]   @relation("DeliveryAssignedTransporter")
+  contactsReplied  Contact[]      @relation("ContactRepliedBy")
+  couponsCreated   Coupon[]      @relation("CouponCreatedBy")
+  otpCodes         OtpCode[]
 }
 
 
+// Customer specific details
 model Customer {
-  userId          String  @id
-  user            User    @relation(fields: [userId], references: [id])
-  legalName       String?
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
   dateOfBirth     DateTime?
-  aadhaarHash     String? @unique
-  aadhaarLast4    String? @db.VarChar(4)
+  whatsappNumber  String?
+  addresses       Json[]    // Array of delivery addresses
+  aadhaarNumber   String?   @unique
+  aadhaarLast4    String?   @db.VarChar(4)
   aadhaarRef      String?
-  kycStatus       String? // unverified|pending|verified|rejected (keep simple string)
+  kycStatus       String?   // unverified|pending|verified|rejected
   kycVerifiedAt   DateTime?
   kycProvider     String?
   kycMeta         Json?
-  phoneVerifiedAt DateTime?
-  emailVerifiedAt DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  cart            Cart[]    // One-to-many relation with cart items
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Supplier specific details
+model Supplier {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  shopName        String
+  shopAddress     String
+  activeYears     Int
+  brandsProvided  String[]
+  productPrices   SupplierPrice[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Transporter specific details
+model Transporter {
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id])
+  vehicleName          String
+  vehicleNumber        String    @unique
+  driverContactNumber  String
+  cleanerContactNumber String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 
 model OtpCode {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   userId       String
-  user         User     @relation(fields: [userId], references: [id])
-  channel      String
+  user         User      @relation(fields: [userId], references: [id])
+  channel      String    // email or phone
   destination  String
   codeHash     String
   expiresAt    DateTime
   consumedAt   DateTime?
-  attemptCount Int      @default(0)
+  attemptCount Int       @default(0)
   requestIp    String?
   requestId    String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 
   @@index([userId, expiresAt])
 }
 
-
 model Product {
-  id           String   @id @default(uuid())
+  id           String    @id @default(uuid())
   name         String
   category     String
   description  String?
   originalMRP  Float
-  isActive     Boolean  @default(true)
+  isActive     Boolean   @default(true)
   image        String?
   youtubeUrl   String?
-  stock        Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  stock        Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  createdById  String?
-  createdBy    User?    @relation("UserCreatedProducts", fields: [createdById], references: [id])
-
+  // Relations
   supplierPrices SupplierPrice[]
   orderItems     OrderItem[]
+  cartItems      Cart[]
 }
 
 model SupplierPrice {
   id              String   @id @default(uuid())
   productId       String
   product         Product  @relation(fields: [productId], references: [id])
-  supplierUserId  String
-  supplier        User     @relation(fields: [supplierUserId], references: [id])
+  supplierId      String
+  supplier        Supplier @relation(fields: [supplierId], references: [id])
   price           Float
-  shopName        String?
-  activeYears     Int?
-  brandsProvided  String[]
   isAvailable     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  @@unique([productId, supplierUserId])
+  @@unique([productId, supplierId])
 }
 
 model Order {
-  id               String   @id @default(uuid())
-  orderCode        String   @unique
-  customerUserId   String
-  customer         User     @relation("OrderCustomer", fields: [customerUserId], references: [id])
-  selectedSupplierUserId String
-  selectedSupplier User    @relation("OrderSupplier", fields: [selectedSupplierUserId], references: [id])
+  id                    String        @id @default(uuid())
+  orderCode            String        @unique
+  customerUserId       String
+  customer             User          @relation("OrderCustomer", fields: [customerUserId], references: [id])
+  supplierUserId       String
+  supplier             User          @relation("OrderSupplier", fields: [supplierUserId], references: [id])
+  
+  customerName         String
+  customerMobile       String
+  customerWhatsapp     String?
+  customerEmail        String?
+  deliveryAddress      String
+  
+  subtotal            Float
+  discount            Float         @default(0)
+  couponCode          String?
+  totalAmount         Float
+  status              OrderStatus   @default(pending)
+  paymentStatus       PaymentStatus @default(pending)
+  notes               String?
+  
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
-  customerDetails  Json
-  subtotal         Float
-  discount         Float    @default(0)
-  couponCode       String?
-  totalAmount      Float
-  status           OrderStatus   @default(pending)
-  paymentStatus    PaymentStatus @default(pending)
-  notes            String?
-
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  items            OrderItem[]
-  delivery         Delivery?
+  items               OrderItem[]
+  delivery            Delivery?
 }
 
 model OrderItem {
-  id              String   @id @default(uuid())
-  orderId         String
-  order           Order    @relation(fields: [orderId], references: [id])
-  productId       String
-  product         Product  @relation(fields: [productId], references: [id])
-  supplierUserId  String
-  supplier        User     @relation("OrderItemSupplier", fields: [supplierUserId], references: [id])
-  quantity        Int
-  price           Float
+  id          String   @id @default(uuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id])
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int
+  price       Float
 }
 
 
 model Delivery {
-  id                    String   @id @default(uuid())
-  orderId               String   @unique
-  order                 Order    @relation(fields: [orderId], references: [id])
-  vehicleName           String
-  vehicleNumber         String
-  driverContactNumber   String
-  cleanerContactNumber  String?
-  numberOfCartons       Int
-  destination           String
-  pickupPoint           String
-  customerName          String
+  id                    String         @id @default(uuid())
+  orderId              String         @unique
+  order                Order          @relation(fields: [orderId], references: [id])
+  numberOfCartons      Int
+  destination          String
+  pickupPoint          String
+  customerName         String
   customerContactNumber String
-  status                DeliveryStatus @default(assigned)
-  assignedTransporterUserId String?
-  assignedTransporter   User?   @relation("DeliveryAssignedTransporter", fields: [assignedTransporterUserId], references: [id])
-  assignedDate          DateTime @default(now())
-  deliveryDate          DateTime?
-  notes                 String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  status               DeliveryStatus @default(assigned)
+  transporterUserId    String?
+  transporter          User?          @relation("DeliveryAssignedTransporter", fields: [transporterUserId], references: [id])
+  assignedDate         DateTime       @default(now())
+  deliveryDate         DateTime?
+  notes                String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 }
 
 model Coupon {
@@ -246,14 +269,14 @@ model Contact {
 
 
 model Cart {
-  id        Int      @id @default(autoincrement())
-  user      User     @relation(fields: [userId], references: [id])
-  userId    String
-  product   Product  @relation(fields: [productId], references: [id])
-  productId String
-  quantity  Int      @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(uuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id])
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  @@unique([userId, productId])
+  @@unique([customerId, productId])
 }

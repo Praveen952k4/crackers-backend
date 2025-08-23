@@ -51,13 +51,17 @@ const router = express.Router();
 // Register With OTP
 router.post("/register", async (req, res) => {
   try {
-    const { email, phoneNumber, type, role, accountInfo, addresses } = req.body;
+    const { name, email, phoneNumber, type, role } = req.body;
 
     // At least one of email or phone number is required
     if (!email && !phoneNumber) {
       return res
         .status(400)
         .json({ message: "Either email or phone number is required" });
+    }
+
+    if (!name) {
+      return res.status(400).json({ message: "Name is required" });
     }
 
     // Check for existing user with either email or phone
@@ -74,27 +78,49 @@ router.post("/register", async (req, res) => {
     if (existing)
       return res.status(400).json({ message: "User already exists" });
 
-    const hashedPassword = await bcrypt.hash("password", 10);
-    // let emailOrPhone = type == 'email' ? 'email' : 'phone';
+    const hashedPassword = await bcrypt.hash("password", 10); // Default password that should be changed
 
     const created = await prisma.user.create({
       data: {
+        name,
         email: email || null,
         phoneNumber: phoneNumber || null,
         password: hashedPassword,
         role,
-        accountInfo: {
-          ...(accountInfo || {}),
-          ...(phoneNumber ? { phone: phoneNumber } : {}),
-          ...(email ? { email } : {}),
-        },
-        addresses: Array.isArray(addresses) ? addresses : null,
+        isFullyRegistered: false,
       },
       select: { id: true, role: true },
     });
 
+    // Create role-specific profile
     if (role === "customer") {
-      await prisma.customer.create({ data: { userId: created.id } });
+      await prisma.customer.create({
+        data: {
+          userId: created.id,
+          whatsappNumber: phoneNumber, // Default to phone number
+          addresses: [], // Initialize empty addresses array
+        },
+      });
+    } else if (role === "supplier") {
+      await prisma.supplier.create({
+        data: {
+          userId: created.id,
+          shopName: "", // To be filled later
+          shopAddress: "", // To be filled later
+          activeYears: 0,
+          brandsProvided: [],
+        },
+      });
+    } else if (role === "transporter") {
+      await prisma.transporter.create({
+        data: {
+          userId: created.id,
+          vehicleName: "", // To be filled later
+          vehicleNumber: "", // To be filled later
+          driverContactNumber: phoneNumber || "", // Default to registered phone
+          cleanerContactNumber: null,
+        },
+      });
     }
 
     res.status(201).json({ message: "User registered successfully" });
@@ -122,6 +148,11 @@ router.post("/login", async (req, res) => {
           ...(phoneNumber ? [{ phoneNumber }] : []),
         ],
       },
+      include: {
+        customer: true,
+        supplier: true,
+        transporter: true,
+      },
     });
 
     if (!user) return res.status(400).json({ message: "Invalid credentials" });
@@ -135,13 +166,20 @@ router.post("/login", async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );
+
+    // Get role-specific profile data
+    const profileData = user[user.role.toLowerCase()];
+
     res.json({
       token,
       user: {
         id: user.id,
+        name: user.name,
         email: user.email,
         phoneNumber: user.phoneNumber,
         role: user.role,
+        isFullyRegistered: user.isFullyRegistered,
+        profile: profileData,
       },
     });
   } catch (err) {

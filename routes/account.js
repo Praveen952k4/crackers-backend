@@ -15,21 +15,31 @@ router.get("/me", auth, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        accountInfo: true,
-        supplierInfo: true,
-        transporterInfo: true,
-        addresses: true,
-        isActive: true,
-        isBlacklisted: true,
-        createdAt: true,
+      include: {
+        customer: true,
+        supplier: true,
+        transporter: true,
       },
     });
+
     if (!user) return res.status(404).json({ message: "User not found" });
-    res.json(user);
+
+    // Get role-specific profile
+    const roleProfile = user[user.role.toLowerCase()];
+
+    const response = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      role: user.role,
+      isBlacklisted: user.isBlacklisted,
+      isFullyRegistered: user.isFullyRegistered,
+      createdAt: user.createdAt,
+      profile: roleProfile,
+    };
+
+    res.json(response);
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }
@@ -38,16 +48,63 @@ router.get("/me", auth, async (req, res) => {
 // Update own account info
 router.put("/me", auth, async (req, res) => {
   try {
-    const updates = req.body;
-    const id = updates.id;
-    updates["addresses"] = updates["address"];
-    // delete updates.password;
-    // delete updates.role;
-    delete updates.address;
-    delete updates.id;
-    delete updates.name;
-    delete updates.phone;
-    console.log(updates);
+    const { name, email, phoneNumber, ...profileUpdates } = req.body;
+
+    // Update base user info and role-specific profile
+    const [updatedUser, profileData] = await prisma.$transaction(
+      async (prisma) => {
+        const updatedUser = await prisma.user.update({
+          where: { id: req.user.userId },
+          data: {
+            name,
+            email,
+            phoneNumber,
+            isFullyRegistered: true,
+          },
+        });
+
+        let profileData = null;
+        if (updatedUser.role === "customer" && profileUpdates.customer) {
+          profileData = await prisma.customer.update({
+            where: { userId: updatedUser.id },
+            data: {
+              dateOfBirth: profileUpdates.customer.dateOfBirth,
+              whatsappNumber: profileUpdates.customer.whatsappNumber,
+              addresses: profileUpdates.customer.addresses,
+              aadhaarNumber: profileUpdates.customer.aadhaarNumber,
+              aadhaarLast4: profileUpdates.customer.aadhaarLast4,
+            },
+          });
+        } else if (updatedUser.role === "supplier" && profileUpdates.supplier) {
+          profileData = await prisma.supplier.update({
+            where: { userId: updatedUser.id },
+            data: {
+              shopName: profileUpdates.supplier.shopName,
+              shopAddress: profileUpdates.supplier.shopAddress,
+              activeYears: profileUpdates.supplier.activeYears,
+              brandsProvided: profileUpdates.supplier.brandsProvided,
+            },
+          });
+        } else if (
+          updatedUser.role === "transporter" &&
+          profileUpdates.transporter
+        ) {
+          profileData = await prisma.transporter.update({
+            where: { userId: updatedUser.id },
+            data: {
+              vehicleName: profileUpdates.transporter.vehicleName,
+              vehicleNumber: profileUpdates.transporter.vehicleNumber,
+              driverContactNumber:
+                profileUpdates.transporter.driverContactNumber,
+              cleanerContactNumber:
+                profileUpdates.transporter.cleanerContactNumber,
+            },
+          });
+        }
+
+        return [updatedUser, profileData];
+      }
+    );
     const user = await prisma.user.update({
       where: { id: id },
       data: updates,

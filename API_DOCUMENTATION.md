@@ -60,19 +60,15 @@ Register a new user.
 
 ```json
 {
+  "name": "John Doe",
   "email": "john@example.com",
-  "password": "securepassword123",
+  "phoneNumber": "+919876543210",
   "role": "customer",
-  "accountInfo": {
-    "firstName": "John",
-    "lastName": "Doe",
-    "mobileNumber": "+919876543210",
-    "whatsappNumber": "+919876543210",
-    "email": "john@example.com",
-    "district": "Chennai",
-    "taluk": "T Nagar",
-    "pickupPoint": "Central Mall"
-  }
+  "whatsappNumber": "+919876543210", // Optional, for customers
+  "shopName": "Fireworks Shop", // Required for suppliers
+  "shopAddress": "123 Main St", // Required for suppliers
+  "vehicleName": "Truck 1", // Required for transporters
+  "vehicleNumber": "TN01AB1234" // Required for transporters
 }
 ```
 
@@ -82,13 +78,16 @@ Register a new user.
 {
   "message": "User registered successfully",
   "user": {
-    "_id": "64f8a1b2c3d4e5f6a7b8c9d0",
+    "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+    "name": "John Doe",
     "email": "john@example.com",
+    "phoneNumber": "+919876543210",
     "role": "customer",
-    "accountInfo": {
-      "firstName": "John",
-      "lastName": "Doe",
-      "mobileNumber": "+919876543210"
+    "isFullyRegistered": false,
+    "profile": {
+      "id": "64f8a1b2c3d4e5f6a7b8c9d1",
+      "whatsappNumber": "+919876543210",
+      "addresses": []
     }
   },
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
@@ -97,13 +96,14 @@ Register a new user.
 
 ### POST /api/auth/login
 
-Login with username and password.
+Login with email/phone and password.
 
 **Request Body:**
 
 ```json
 {
-  "username": "john_doe",
+  "email": "john@example.com", // Either email or phoneNumber is required
+  "phoneNumber": "+919876543210", // Either email or phoneNumber is required
   "password": "securepassword123"
 }
 ```
@@ -112,13 +112,30 @@ Login with username and password.
 
 ```json
 {
-  "message": "Login successful",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
   "user": {
-    "_id": "64f8a1b2c3d4e5f6a7b8c9d0",
-    "username": "john_doe",
-    "role": "customer"
-  },
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+    "name": "John Doe",
+    "email": "john@example.com",
+    "phoneNumber": "+919876543210",
+    "role": "customer",
+    "isFullyRegistered": true,
+    "profile": {
+      // For Customer
+      "whatsappNumber": "+919876543210",
+      "addresses": [...],
+      "kycStatus": "verified"
+      // OR for Supplier
+      "shopName": "Fireworks Shop",
+      "shopAddress": "123 Main St",
+      "activeYears": 5,
+      "brandsProvided": ["Standard", "Premium"]
+      // OR for Transporter
+      "vehicleName": "Truck 1",
+      "vehicleNumber": "TN01AB1234",
+      "driverContactNumber": "+919876543212"
+    }
+  }
 }
 ```
 
@@ -208,24 +225,21 @@ Verify OTP and login.
 
 ### GET /api/products
 
-Get all products with filtering and sorting options.
+Get list of all products.
 
 **Query Parameters:**
 
-- `category` (string): Filter by product category
-- `search` (string): Search in product name
-- `minPrice` (number): Minimum price filter
-- `maxPrice` (number): Maximum price filter
-- `brand` (string): Filter by brand
-- `sort` (string): Sort by 'price_asc', 'price_desc', 'name_asc', 'name_desc'
-- `page` (number): Page number for pagination
-- `limit` (number): Items per page
-
-**Example Request:**
-
-```
-GET /api/products?category=rockets&minPrice=100&maxPrice=500&sort=price_asc&page=1&limit=10
-```
+- `category`: Filter by product category
+- `supplierId`: Filter by supplier ID
+- `minPrice`: Minimum price filter
+- `maxPrice`: Maximum price filter
+- `search`: Search in name and description
+- `inStock`: Filter in-stock items (true/false)
+- `brand`: Filter by brand
+- `page`: Page number (default: 1)
+- `limit`: Items per page (default: 20)
+- `sort`: Sort field (price, name, createdAt)
+- `order`: Sort order (asc, desc)
 
 **Response:**
 
@@ -233,153 +247,336 @@ GET /api/products?category=rockets&minPrice=100&maxPrice=500&sort=price_asc&page
 {
   "products": [
     {
-      "_id": "64f8a1b2c3d4e5f6a7b8c9d1",
-      "name": "Sky Rocket",
-      "category": "rockets",
-      "description": "High-flying rocket with colorful burst",
-      "originalMRP": 150,
-      "image": "rocket1.jpg",
-      "stock": 50,
-      "supplierPrices": [
+      "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+      "name": "Premium Sparklers",
+      "description": "Long-lasting sparklers",
+      "category": "sparklers",
+      "brand": "Standard",
+      "price": {
+        "mrp": 99.99,
+        "discounted": 89.99,
+        "bulk": {
+          "minimum": 1000,
+          "price": 79.99
+        }
+      },
+      "images": [
         {
-          "supplier": "64f8a1b2c3d4e5f6a7b8c9d2",
-          "price": 120,
-          "shopName": "Fireworks Paradise",
-          "activeYears": 5,
-          "brandsProvided": ["Standard", "Premium"],
-          "isAvailable": true
+          "url": "https://example.com/image1.jpg",
+          "alt": "Product front view"
+        }
+      ],
+      "stock": {
+        "available": 1000,
+        "reserved": 200,
+        "bundle": 20,
+        "minOrder": 40,
+        "maxOrder": 2000
+      },
+      "specifications": {
+        "length": "10 inches",
+        "duration": "5 minutes",
+        "pieces": 10
+      },
+      "supplier": {
+        "id": "64f8a1b2c3d4e5f6a7b8c9d1",
+        "name": "Supplier Name",
+        "shopName": "Fireworks Paradise",
+        "rating": 4.5
+      },
+      "ratings": {
+        "average": 4.2,
+        "count": 150
+      },
+      "isAvailable": true,
+      "createdAt": "2025-08-13T11:35:18.826Z",
+      "updatedAt": "2025-08-13T11:35:18.826Z"
+    }
+  ],
+  "total": 100,
+  "page": 1,
+  "totalPages": 5,
+  "filters": {
+    "categories": ["sparklers", "rockets", "fountains"],
+    "brands": ["Standard", "Premium", "Deluxe"],
+    "priceRange": {
+      "min": 10,
+      "max": 5000
+    }
+  }
+}
+```
+
+### GET /api/products/featured
+
+Get featured products for homepage.
+
+**Response:** Same as GET /api/products but with curated featured products.
+
+### GET /api/products/categories
+
+Get product categories with metadata.
+
+**Response:**
+
+```json
+{
+  "categories": [
+    {
+      "id": "sparklers",
+      "name": "Sparklers",
+      "description": "Hand-held sparkling fireworks",
+      "image": "https://example.com/sparklers.jpg",
+      "productsCount": 45,
+      "subcategories": [
+        {
+          "id": "color-sparklers",
+          "name": "Color Sparklers",
+          "productsCount": 15
         }
       ]
     }
+  ]
+}
+```
+
+### GET /api/products/brands
+
+Get product brands with metadata.
+
+**Response:**
+
+```json
+{
+  "brands": [
+    {
+      "id": "standard",
+      "name": "Standard",
+      "description": "Quality fireworks at standard prices",
+      "logo": "https://example.com/standard-logo.png",
+      "productsCount": 200
+    }
+  ]
+}
+```
+
+### GET /api/products/:id
+
+Get a single product by ID with complete details.
+
+**Response:** Single product object with additional details:
+
+```json
+{
+  "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+  "name": "Premium Sparklers",
+  "description": "Long-lasting sparklers",
+  "category": "sparklers",
+  "brand": "Standard",
+  "price": {
+    "mrp": 99.99,
+    "discounted": 89.99,
+    "bulk": {
+      "minimum": 1000,
+      "price": 79.99
+    }
+  },
+  "images": [
+    {
+      "url": "https://example.com/image1.jpg",
+      "alt": "Product front view"
+    }
   ],
-  "totalPages": 5,
-  "currentPage": 1,
-  "total": 50
+  "stock": {
+    "available": 1000,
+    "reserved": 200,
+    "bundle": 20,
+    "minOrder": 40,
+    "maxOrder": 2000
+  },
+  "specifications": {
+    "length": "10 inches",
+    "duration": "5 minutes",
+    "pieces": 10,
+    "safety": {
+      "minimumAge": 12,
+      "safetyInstructions": [
+        "Use under adult supervision",
+        "Keep away from face"
+      ]
+    }
+  },
+  "supplier": {
+    "id": "64f8a1b2c3d4e5f6a7b8c9d1",
+    "name": "Supplier Name",
+    "shopName": "Fireworks Paradise",
+    "rating": 4.5,
+    "activeYears": 5,
+    "responseTime": "2 hours",
+    "fulfillmentRate": 98
+  },
+  "ratings": {
+    "average": 4.2,
+    "count": 150,
+    "distribution": {
+      "5": 80,
+      "4": 40,
+      "3": 20,
+      "2": 8,
+      "1": 2
+    },
+    "reviews": [
+      {
+        "id": "64f8a1b2c3d4e5f6a7b8c9d2",
+        "rating": 5,
+        "comment": "Great product!",
+        "user": {
+          "name": "John D.",
+          "isVerifiedPurchaser": true
+        },
+        "createdAt": "2025-08-13T11:35:18.826Z"
+      }
+    ]
+  },
+  "variants": [
+    {
+      "id": "64f8a1b2c3d4e5f6a7b8c9d3",
+      "name": "Large Pack",
+      "pieces": 20,
+      "price": 159.99
+    }
+  ],
+  "relatedProducts": [
+    {
+      "id": "64f8a1b2c3d4e5f6a7b8c9d4",
+      "name": "Color Sparklers",
+      "price": {
+        "mrp": 79.99
+      },
+      "thumbnail": "https://example.com/thumb.jpg"
+    }
+  ],
+  "isAvailable": true,
+  "createdAt": "2025-08-13T11:35:18.826Z",
+  "updatedAt": "2025-08-13T11:35:18.826Z"
 }
 ```
 
-### GET /api/products/categories/list
+### POST /api/products (Supplier Only)
 
-Get all product categories.
-
-**Response:**
-
-```json
-{
-  "categories": ["rockets", "sparklers", "fountains", "crackers", "wheels"]
-}
-```
-
-### GET /api/products/brands/list
-
-Get all available brands.
-
-**Response:**
-
-```json
-{
-  "brands": ["Standard", "Premium", "Deluxe", "Eco-Friendly"]
-}
-```
-
-### GET /api/products/:productId
-
-Get a specific product by ID.
-
-**Response:**
-
-```json
-{
-  "_id": "64f8a1b2c3d4e5f6a7b8c9d1",
-  "name": "Sky Rocket",
-  "category": "rockets",
-  "description": "High-flying rocket with colorful burst",
-  "originalMRP": 150,
-  "image": "rocket1.jpg",
-  "stock": 50,
-  "supplierPrices": [...]
-}
-```
-
-### POST /api/products (Admin Only)
-
-Add a new product.
-
-**Headers:** `Authorization: Bearer <admin-token>`
+Create new product. Required fields marked with \*.
 
 **Request Body:**
 
 ```json
 {
-  "name": "New Firework",
-  "category": "fountains",
-  "description": "Beautiful fountain display",
-  "originalMRP": 200,
-  "image": "fountain1.jpg",
-  "stock": 25
-}
-```
-
-### PUT /api/products/:productId (Admin Only)
-
-Update a product.
-
-**Headers:** `Authorization: Bearer <admin-token>`
-
-**Request Body:**
-
-```json
-{
-  "name": "Updated Firework",
-  "originalMRP": 250,
-  "stock": 30
-}
-```
-
-### DELETE /api/products/:productId (Admin Only)
-
-Delete a product.
-
-**Headers:** `Authorization: Bearer <admin-token>`
-
-### POST /api/products/:productId/supplier-price (Supplier Only)
-
-Add supplier price for a product.
-
-**Headers:** `Authorization: Bearer <supplier-token>`
-
-**Request Body:**
-
-```json
-{
-  "price": 180,
-  "shopName": "My Fireworks Shop",
-  "activeYears": 3,
-  "brandsProvided": ["Standard", "Premium"],
+  "name": "Premium Sparklers", // *
+  "description": "Long-lasting sparklers",
+  "category": "sparklers", // *
+  "brand": "Standard", // *
+  "price": {
+    // *
+    "mrp": 99.99,
+    "discounted": 89.99,
+    "bulk": {
+      "minimum": 1000,
+      "price": 79.99
+    }
+  },
+  "images": [
+    {
+      "url": "https://example.com/image1.jpg",
+      "alt": "Product front view"
+    }
+  ],
+  "stock": {
+    // *
+    "available": 1000,
+    "bundle": 20,
+    "minOrder": 40,
+    "maxOrder": 2000
+  },
+  "specifications": {
+    "length": "10 inches",
+    "duration": "5 minutes",
+    "pieces": 10,
+    "safety": {
+      "minimumAge": 12,
+      "safetyInstructions": [
+        "Use under adult supervision",
+        "Keep away from face"
+      ]
+    }
+  },
+  "variants": [
+    {
+      "name": "Large Pack",
+      "pieces": 20,
+      "price": 159.99
+    }
+  ],
   "isAvailable": true
 }
 ```
 
-### PUT /api/products/:productId/supplier-price (Supplier Only)
+### PUT /api/products/:id (Supplier Only)
 
-Update supplier price.
+Update product. Request body same as POST but all fields optional.
 
-**Headers:** `Authorization: Bearer <supplier-token>`
+### PUT /api/products/:id/stock (Supplier Only)
+
+Update product stock levels.
 
 **Request Body:**
 
 ```json
 {
-  "price": 190,
-  "isAvailable": false
+  "stock": {
+    "available": 1500,
+    "bundle": 25,
+    "minOrder": 50,
+    "maxOrder": 3000
+  },
+  "isAvailable": true
 }
 ```
 
-### DELETE /api/products/:productId/supplier-price (Supplier Only)
+### PATCH /api/products/:id/price (Supplier Only)
 
-Remove supplier price.
+Update product pricing.
 
-**Headers:** `Authorization: Bearer <supplier-token>`
+**Request Body:**
+
+```json
+{
+  "price": {
+    "mrp": 109.99,
+    "discounted": 99.99,
+    "bulk": {
+      "minimum": 1000,
+      "price": 89.99
+    }
+  }
+}
+```
+
+### DELETE /api/products/:id (Supplier Only)
+
+Delete product. Products with active orders cannot be deleted.
+
+### POST /api/products/:id/reviews (Customer Only)
+
+Add product review. Only available for verified purchases.
+
+**Request Body:**
+
+```json
+{
+  "rating": 5,
+  "comment": "Great product, fast burning and bright!",
+  "orderId": "64f8a1b2c3d4e5f6a7b8c9d5" // Order ID of the purchase
+}
+```
 
 ---
 
@@ -1002,52 +1199,99 @@ Get current user profile.
 
 **Headers:** `Authorization: Bearer <token>`
 
-### PUT /api/account/me
-
-Update user profile.
-
-**Request Body:**
+**Response:**
 
 ```json
 {
-  "accountInfo": {
-    "firstName": "Updated",
-    "lastName": "Name",
-    "mobileNumber": "+919876543211"
+  "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+  "name": "John Doe",
+  "email": "john@example.com",
+  "phoneNumber": "+919876543210",
+  "role": "customer",
+  "isBlacklisted": false,
+  "isFullyRegistered": true,
+  "createdAt": "2025-08-13T11:35:18.826Z",
+  "profile": {
+    // Role-specific profile data
+    // For Customer:
+    "whatsappNumber": "+919876543210",
+    "addresses": [...],
+    "kycStatus": "verified",
+    // OR for Supplier:
+    "shopName": "Fireworks Shop",
+    "shopAddress": "123 Main St",
+    "activeYears": 5,
+    "brandsProvided": ["Standard", "Premium"],
+    // OR for Transporter:
+    "vehicleName": "Truck 1",
+    "vehicleNumber": "TN01AB1234",
+    "driverContactNumber": "+919876543212"
   }
 }
 ```
 
-### POST /api/account/me/addresses (Customer Only)
+### PUT /api/account/me
 
-Add new address.
+Update user profile.
 
-**Request Body:**
+**Request Body (Common Fields):**
 
 ```json
 {
-  "street": "123 Main Street",
-  "city": "Chennai",
-  "state": "Tamil Nadu",
-  "country": "India",
-  "postalCode": "600001",
-  "district": "Chennai",
-  "taluk": "T Nagar",
-  "pickupPoint": "Central Mall"
+  "name": "Updated Name",
+  "email": "updated@example.com",
+  "phoneNumber": "+919876543211"
 }
 ```
 
-### DELETE /api/account/me/addresses/:idx (Customer Only)
+**Additional Fields Based on Role:**
 
-Delete address by index.
+For Customer:
 
-### PUT /api/account/me/supplier-info (Supplier Only)
+```json
+{
+  "customer": {
+    "whatsappNumber": "+919876543211",
+    "dateOfBirth": "1990-01-01",
+    "addresses": [
+      {
+        "street": "123 Main Street",
+        "city": "Chennai",
+        "state": "Tamil Nadu",
+        "district": "Chennai",
+        "taluk": "T Nagar",
+        "pickupPoint": "Central Mall"
+      }
+    ]
+  }
+}
+```
 
-Update supplier information.
+For Supplier:
 
-### PUT /api/account/me/transporter-info (Transporter Only)
+```json
+{
+  "supplier": {
+    "shopName": "Updated Shop Name",
+    "shopAddress": "456 Market Street",
+    "activeYears": 6,
+    "brandsProvided": ["Standard", "Premium", "Deluxe"]
+  }
+}
+```
 
-Update transporter information.
+For Transporter:
+
+```json
+{
+  "transporter": {
+    "vehicleName": "Updated Truck",
+    "vehicleNumber": "TN01XY5678",
+    "driverContactNumber": "+919876543213",
+    "cleanerContactNumber": "+919876543214"
+  }
+}
+```
 
 ### PUT /api/account/blacklist/:id (Admin Only)
 
@@ -1057,7 +1301,8 @@ Blacklist/unblacklist user.
 
 ```json
 {
-  "isBlacklisted": true
+  "isBlacklisted": true,
+  "reason": "Violation of terms" // Optional
 }
 ```
 
@@ -1233,15 +1478,221 @@ FRONTEND_URL=https://your-frontend-domain.vercel.app
 
 ## Database Models
 
-The API uses the following MongoDB collections:
+The API uses PostgreSQL with Prisma ORM and includes the following models:
 
-- `users` - User accounts and profiles
-- `otpCodes` - OTP records for authentication
-- `products` - Product catalog with supplier prices
-- `orders` - Customer orders
-- `coupons` - Discount coupon codes
-- `deliveries` - Delivery assignments
-- `contacts` - Contact form submissions
+### User Model
+
+- Base model for all users
+
+```prisma
+model User {
+  id                String    @id @default(uuid())
+  name             String
+  email            String?   @unique
+  phoneNumber      String    @unique
+  password         String
+  role             Role      // customer, supplier, admin, transporter
+  isBlacklisted    Boolean   @default(false)
+  isFullyRegistered Boolean  @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Role-specific profiles
+  customer         Customer?
+  supplier         Supplier?
+  transporter      Transporter?
+
+  // Relations
+  ordersPlaced     Order[]        // Customer orders
+  ordersReceived   Order[]        // Supplier orders
+  deliveriesAssigned Delivery[]   // Transporter deliveries
+  couponsCreated   Coupon[]
+  otpCodes         OtpCode[]
+}
+```
+
+### Customer Model
+
+```prisma
+model Customer {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  dateOfBirth     DateTime?
+  whatsappNumber  String?
+  addresses       Json[]    // Array of delivery addresses
+  aadhaarNumber   String?   @unique
+  aadhaarLast4    String?
+  kycStatus       String?   // unverified|pending|verified|rejected
+  kycVerifiedAt   DateTime?
+  cart            Cart[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+```
+
+### Supplier Model
+
+```prisma
+model Supplier {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  shopName        String
+  shopAddress     String
+  activeYears     Int
+  brandsProvided  String[]
+  productPrices   SupplierPrice[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+```
+
+### Transporter Model
+
+```prisma
+model Transporter {
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  vehicleName          String
+  vehicleNumber        String    @unique
+  driverContactNumber  String
+  cleanerContactNumber String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+}
+```
+
+### Product and Pricing Models
+
+```prisma
+model Product {
+  id           String    @id @default(uuid())
+  name         String
+  category     String
+  description  String?
+  originalMRP  Float
+  isActive     Boolean   @default(true)
+  image        String?
+  youtubeUrl   String?
+  stock        Int       @default(0)
+
+  supplierPrices SupplierPrice[]
+  orderItems     OrderItem[]
+  cartItems      Cart[]
+}
+
+model SupplierPrice {
+  id          String   @id @default(uuid())
+  productId   String
+  supplierId  String
+  price       Float
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([productId, supplierId])
+}
+```
+
+### Order Models
+
+```prisma
+model Order {
+  id                String    @id @default(uuid())
+  orderCode        String    @unique
+  customerUserId   String
+  supplierUserId   String
+  customerName     String
+  customerMobile   String
+  customerWhatsapp String?
+  customerEmail    String?
+  deliveryAddress  String
+  subtotal        Float
+  discount        Float     @default(0)
+  couponCode      String?
+  totalAmount     Float
+  status          OrderStatus
+  paymentStatus   PaymentStatus
+  items           OrderItem[]
+  delivery        Delivery?
+}
+
+model OrderItem {
+  id          String   @id @default(uuid())
+  orderId     String
+  productId   String
+  quantity    Int
+  price       Float
+}
+```
+
+### Cart Model
+
+```prisma
+model Cart {
+  id          String   @id @default(uuid())
+  customerId  String
+  productId   String
+  quantity    Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([customerId, productId])
+}
+```
+
+### Other Models
+
+```prisma
+model OtpCode {
+  id           String    @id @default(cuid())
+  userId       String
+  channel      String    // email or phone
+  destination  String
+  codeHash     String
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attemptCount Int       @default(0)
+}
+
+model Coupon {
+  id             String    @id @default(uuid())
+  code           String    @unique
+  discountType   CouponDiscountType
+  discountValue  Float
+  minOrderAmount Float     @default(0)
+  maxDiscount    Float?
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean   @default(true)
+  usageLimit     Int       @default(-1)
+  usedCount      Int       @default(0)
+}
+
+model Contact {
+  id          String    @id @default(uuid())
+  name        String
+  email       String
+  subject     String
+  message     String
+  status      ContactStatus @default(new)
+  isResolved  Boolean      @default(false)
+  adminNotes  String?
+  repliedAt   DateTime?
+}
+
+model Delivery {
+  id                   String    @id @default(uuid())
+  orderId             String    @unique
+  numberOfCartons     Int
+  destination         String
+  pickupPoint         String
+  customerName        String
+  customerContactNumber String
+  status              DeliveryStatus @default(assigned)
+  transporterUserId   String?
+  assignedDate        DateTime  @default(now())
+  deliveryDate        DateTime?
+}
 
 ---
 
@@ -1276,3 +1727,4 @@ This API is configured for deployment on Vercel. See `VERCEL_DEPLOYMENT.md` for 
 ---
 
 This documentation covers all the endpoints available in your Crackers E-commerce Backend API. Each endpoint includes request/response examples and proper authentication requirements. The API is production-ready and optimized for Vercel deployment.
+```

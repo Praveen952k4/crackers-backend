@@ -9,19 +9,28 @@ const router = express.Router();
 // Get supplier profile
 router.get("/profile", auth, requireSupplier, async (req, res) => {
   try {
-    const supplier = await prisma.user.findUnique({
+    const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: {
-        id: true,
-        email: true,
-        phoneNumber: true,
-        supplierInfo: true,
-        accountInfo: true,
+      include: {
+        supplier: true,
       },
     });
-    if (!supplier)
-      return res.status(404).json({ message: "Supplier not found" });
-    res.json(supplier);
+    if (!user || !user.supplier)
+      return res.status(404).json({ message: "Supplier profile not found" });
+
+    const profile = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      isFullyRegistered: user.isFullyRegistered,
+      shopName: user.supplier.shopName,
+      shopAddress: user.supplier.shopAddress,
+      activeYears: user.supplier.activeYears,
+      brandsProvided: user.supplier.brandsProvided,
+    };
+
+    res.json(profile);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -30,13 +39,36 @@ router.get("/profile", auth, requireSupplier, async (req, res) => {
 // Update supplier profile
 router.put("/profile", auth, requireSupplier, async (req, res) => {
   try {
-    const { supplierInfo, accountInfo } = req.body;
-    const supplier = await prisma.user.update({
+    const { name, shopName, shopAddress, activeYears, brandsProvided } =
+      req.body;
+
+    // Update user basic info
+    const user = await prisma.user.update({
       where: { id: req.user.userId },
-      data: { supplierInfo, accountInfo },
-      select: { id: true, supplierInfo: true, accountInfo: true },
+      data: {
+        name,
+        isFullyRegistered: true,
+      },
     });
-    res.json({ message: "Profile updated successfully", supplier });
+
+    // Update supplier specific info
+    const supplier = await prisma.supplier.update({
+      where: { userId: req.user.userId },
+      data: {
+        shopName,
+        shopAddress,
+        activeYears,
+        brandsProvided,
+      },
+    });
+
+    res.json({
+      message: "Profile updated successfully",
+      profile: {
+        ...user,
+        ...supplier,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }

@@ -12,7 +12,7 @@ router.get("/orders", auth, requireAdmin, async (req, res) => {
     const { page = 1, limit = 10, status, supplier, orderId } = req.query;
     const where = {
       ...(status ? { status } : {}),
-      ...(supplier ? { selectedSupplierUserId: supplier } : {}),
+      ...(supplier ? { supplierUserId: supplier } : {}),
       ...(orderId
         ? { orderCode: { contains: orderId, mode: "insensitive" } }
         : {}),
@@ -21,13 +21,41 @@ router.get("/orders", auth, requireAdmin, async (req, res) => {
       prisma.order.findMany({
         where,
         include: {
-          customer: { select: { accountInfo: true, id: true } },
-          selectedSupplier: {
-            select: { supplierInfo: true, accountInfo: true, id: true },
+          customer: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
+          },
+          supplier: {
+            include: {
+              supplier: true,
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
           },
           items: {
-            include: { product: { select: { name: true, category: true } } },
+            include: {
+              product: {
+                select: {
+                  name: true,
+                  category: true,
+                  originalMRP: true,
+                },
+              },
+            },
           },
+          delivery: true,
         },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
@@ -76,34 +104,30 @@ router.get("/suppliers", auth, requireAdmin, async (req, res) => {
       ...(search
         ? {
             OR: [
-              { supplierInfo: { path: ["shopName"], string_contains: search } },
-              { accountInfo: { path: ["name"], string_contains: search } },
+              { name: { contains: search, mode: "insensitive" } },
+              { email: { contains: search, mode: "insensitive" } },
+              { phoneNumber: { contains: search, mode: "insensitive" } },
               {
-                supplierInfo: {
-                  path: ["contactNumber"],
-                  string_contains: search,
+                supplier: {
+                  shopName: { contains: search, mode: "insensitive" },
                 },
               },
             ],
           }
         : {}),
     };
-    // Prisma doesn't natively support JSON path contains in all providers; fallback to simple listing without filtering when search given.
+
     const [suppliers, total] = await Promise.all([
       prisma.user.findMany({
-        where: { role: "supplier" },
-        select: {
-          id: true,
-          supplierInfo: true,
-          accountInfo: true,
-          isActive: true,
-          createdAt: true,
+        where,
+        include: {
+          supplier: true,
         },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
       }),
-      prisma.user.count({ where: { role: "supplier" } }),
+      prisma.user.count({ where }),
     ]);
     res.json({
       suppliers,
@@ -119,24 +143,64 @@ router.get("/suppliers", auth, requireAdmin, async (req, res) => {
 // Register new supplier
 router.post("/suppliers", auth, requireAdmin, async (req, res) => {
   try {
-    const { email, password, supplierInfo, accountInfo } = req.body;
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing)
-      return res.status(400).json({ message: "User already exists" });
-    const bcrypt = require("bcryptjs");
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const supplier = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        role: "supplier",
-        supplierInfo,
-        accountInfo,
+    const {
+      name,
+      email,
+      phoneNumber,
+      password,
+      shopName,
+      shopAddress,
+      activeYears,
+      brandsProvided,
+    } = req.body;
+
+    // Check for existing user
+    const existing = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: email || null }, { phoneNumber: phoneNumber || null }],
       },
     });
-    res
-      .status(201)
-      .json({ message: "Supplier registered successfully", supplier });
+
+    if (existing) {
+      return res.status(400).json({ message: "User already exists" });
+    }
+
+    const bcrypt = require("bcryptjs");
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Create user and supplier profile in a transaction
+    const result = await prisma.$transaction(async (prisma) => {
+      const user = await prisma.user.create({
+        data: {
+          name,
+          email,
+          phoneNumber,
+          password: hashedPassword,
+          role: "supplier",
+          isFullyRegistered: true,
+        },
+      });
+
+      const supplier = await prisma.supplier.create({
+        data: {
+          userId: user.id,
+          shopName,
+          shopAddress,
+          activeYears: parseInt(activeYears) || 0,
+          brandsProvided: brandsProvided || [],
+        },
+      });
+
+      return { user, supplier };
+    });
+
+    res.status(201).json({
+      message: "Supplier registered successfully",
+      supplier: {
+        ...result.user,
+        supplier: result.supplier,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -145,12 +209,49 @@ router.post("/suppliers", auth, requireAdmin, async (req, res) => {
 // Update supplier
 router.put("/suppliers/:supplierId", auth, requireAdmin, async (req, res) => {
   try {
-    const { supplierInfo, accountInfo, isActive } = req.body;
-    const supplier = await prisma.user.update({
-      where: { id: req.params.supplierId },
-      data: { supplierInfo, accountInfo, isActive },
+    const {
+      name,
+      email,
+      phoneNumber,
+      shopName,
+      shopAddress,
+      activeYears,
+      brandsProvided,
+      isBlacklisted,
+    } = req.body;
+
+    const result = await prisma.$transaction(async (prisma) => {
+      const user = await prisma.user.update({
+        where: { id: req.params.supplierId },
+        data: {
+          name,
+          email,
+          phoneNumber,
+          isBlacklisted:
+            isBlacklisted !== undefined ? isBlacklisted : undefined,
+        },
+      });
+
+      const supplier = await prisma.supplier.update({
+        where: { userId: req.params.supplierId },
+        data: {
+          shopName,
+          shopAddress,
+          activeYears: activeYears ? parseInt(activeYears) : undefined,
+          brandsProvided: brandsProvided || undefined,
+        },
+      });
+
+      return { user, supplier };
     });
-    res.json({ message: "Supplier updated successfully", supplier });
+
+    res.json({
+      message: "Supplier updated successfully",
+      supplier: {
+        ...result.user,
+        supplier: result.supplier,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -452,40 +553,67 @@ router.get("/customers", auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, search } = req.query;
 
-    const filter = { role: "customer" };
-    if (search) {
-      filter.$or = [
-        { "accountInfo.name": { $regex: search, $options: "i" } },
-        { "accountInfo.phone": { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
-      ];
-    }
+    const where = {
+      role: "customer",
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" } },
+              { email: { contains: search, mode: "insensitive" } },
+              { phoneNumber: { contains: search, mode: "insensitive" } },
+              {
+                customer: {
+                  whatsappNumber: { contains: search, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
 
-    const customers = await User.find(filter)
-      .select("accountInfo email createdAt")
-      .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        include: {
+          customer: true,
+          ordersPlaced: {
+            take: 5,
+            orderBy: { createdAt: "desc" },
+            include: {
+              items: {
+                include: {
+                  product: {
+                    select: {
+                      name: true,
+                      category: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit),
+      }),
+      prisma.user.count({ where }),
+    ]);
 
-    // Get orders for each customer
-    const customersWithOrders = await Promise.all(
-      customers.map(async (customer) => {
-        const orders = await Order.find({ customer: customer._id })
-          .select("orderId totalAmount status createdAt")
-          .sort({ createdAt: -1 })
-          .limit(5);
-
-        return {
-          ...customer.toObject(),
-          orders,
-        };
-      })
-    );
-
-    const total = await User.countDocuments(filter);
+    const customers = users.map((user) => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      whatsappNumber: user.customer?.whatsappNumber,
+      addresses: user.customer?.addresses || [],
+      isFullyRegistered: user.isFullyRegistered,
+      createdAt: user.createdAt,
+      orders: user.ordersPlaced,
+    }));
 
     res.json({
-      customers: customersWithOrders,
+      customers,
       totalPages: Math.ceil(total / limit),
       currentPage: parseInt(page),
       total,
@@ -506,8 +634,32 @@ router.get("/deliveries", auth, requireAdmin, async (req, res) => {
       prisma.delivery.findMany({
         where,
         include: {
-          order: { select: { orderCode: true, customerDetails: true } },
-          assignedTransporter: { select: { transporterInfo: true, id: true } },
+          order: {
+            include: {
+              customer: {
+                include: {
+                  user: {
+                    select: {
+                      name: true,
+                      phoneNumber: true,
+                      email: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          transporter: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  phoneNumber: true,
+                },
+              },
+              transporter: true,
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
@@ -531,37 +683,59 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
   try {
     const {
       orderId,
-      vehicleName,
-      vehicleNumber,
-      driverContactNumber,
-      cleanerContactNumber,
+      transporterUserId,
       numberOfCartons,
       destination,
       pickupPoint,
       customerName,
       customerContactNumber,
-      assignedTransporter,
     } = req.body;
+
+    // Verify transporter exists and get their info
+    const transporterUser = await prisma.user.findFirst({
+      where: {
+        id: transporterUserId,
+        role: "transporter",
+      },
+      include: {
+        transporter: true,
+      },
+    });
+
+    if (!transporterUser || !transporterUser.transporter) {
+      return res.status(400).json({ message: "Invalid transporter" });
+    }
+
     const delivery = await prisma.delivery.create({
       data: {
         order: { connect: { id: orderId } },
-        vehicleName,
-        vehicleNumber,
-        driverContactNumber,
-        cleanerContactNumber,
         numberOfCartons,
         destination,
         pickupPoint,
         customerName,
         customerContactNumber,
-        assignedTransporter: assignedTransporter
-          ? { connect: { id: assignedTransporter } }
-          : undefined,
+        transporter: { connect: { id: transporterUserId } },
+      },
+      include: {
+        order: true,
+        transporter: {
+          include: {
+            transporter: true,
+            user: {
+              select: {
+                name: true,
+                phoneNumber: true,
+              },
+            },
+          },
+        },
       },
     });
-    res
-      .status(201)
-      .json({ message: "Delivery assigned successfully", delivery });
+
+    res.status(201).json({
+      message: "Delivery assigned successfully",
+      delivery,
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -614,13 +788,54 @@ router.get("/dashboard", auth, requireAdmin, async (req, res) => {
       }),
       prisma.order.findMany({
         include: {
-          customer: { select: { accountInfo: true, id: true } },
-          selectedSupplier: { select: { supplierInfo: true, id: true } },
+          customer: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
+          },
+          supplier: {
+            include: {
+              supplier: true,
+              user: {
+                select: {
+                  name: true,
+                  phoneNumber: true,
+                },
+              },
+            },
+          },
+          items: {
+            include: {
+              product: {
+                select: {
+                  name: true,
+                  category: true,
+                },
+              },
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
         take: 5,
       }),
-      prisma.contact.findMany({ orderBy: { createdAt: "desc" }, take: 5 }),
+      prisma.contact.findMany({
+        include: {
+          repliedBy: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
     ]);
     res.json({
       statistics: {
