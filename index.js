@@ -14,6 +14,7 @@ const adminRoutes = require('./routes/admin');
 const supplierRoutes = require('./routes/supplier');
 const transporterRoutes = require('./routes/transporter');
 const contactRoutes = require('./routes/contact');
+const cartRoutes=require('./routes/cart');
 
 const app = express();
 
@@ -62,7 +63,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/supplier', supplierRoutes);
 app.use('/api/transporter', transporterRoutes);
 app.use('/api/contact', contactRoutes);
-
+app.use('/api/cart', cartRoutes);
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.json({
@@ -89,6 +90,7 @@ app.get('/', (req, res) => {
       transporter: '/api/transporter',
       contact: '/api/contact',
       account: '/api/account',
+      cart: '/api/cart',
       health: '/health'
     },
     documentation: 'Check the README.md file for detailed API documentation'
@@ -123,7 +125,7 @@ app.use('*', (req, res) => {
 });
 
 // Port configuration for Vercel
-const PORT = process.env.PORT || 5000;
+const PORT = 5001;
 
 // Start server
 app.listen(PORT, () => {
