@@ -131,37 +131,35 @@ router.post(
   async (req, res) => {
     try {
       const { price, isAvailable = true } = req.body;
-      const existing = await prisma.supplierPrice.findUnique({
+      const supplier = await prisma.supplier.findUnique({
+        where: { userId: req.user.userId },
+      });
+      if (!supplier) {
+        return res.status(404).json({ message: "Supplier profile not found" });
+      }
+
+      const existing = await prisma.supplierPrice.findFirst({
         where: {
-          productId_supplierUserId: {
-            productId: req.params.productId,
-            supplierUserId: req.user.userId,
-          },
+          productId: req.params.productId,
+          supplierId: supplier.id,
         },
       });
+
       if (existing) {
         await prisma.supplierPrice.update({
-          where: {
-            productId_supplierUserId: {
-              productId: req.params.productId,
-              supplierUserId: req.user.userId,
-            },
-          },
-          data: { price: Number(price), isAvailable: Boolean(isAvailable) },
-        });
-      } else {
-        const supplier = await prisma.user.findUnique({
-          where: { id: req.user.userId },
-        });
-        await prisma.supplierPrice.create({
+          where: { id: existing.id },
           data: {
-            productId: req.params.productId,
-            supplierUserId: req.user.userId,
             price: Number(price),
             isAvailable: Boolean(isAvailable),
-            shopName: supplier?.supplierInfo?.shopName || null,
-            activeYears: supplier?.supplierInfo?.activeYears || null,
-            brandsProvided: supplier?.supplierInfo?.brandsProvided || [],
+          },
+        });
+      } else {
+        await prisma.supplierPrice.create({
+          data: {
+            product: { connect: { id: req.params.productId } },
+            supplier: { connect: { id: supplier.id } },
+            price: Number(price),
+            isAvailable: Boolean(isAvailable),
           },
         });
       }
@@ -256,8 +254,15 @@ router.delete(
 router.get("/orders", auth, requireSupplier, async (req, res) => {
   try {
     const { page = 1, limit = 10, status, search } = req.query;
+    const supplier = await prisma.supplier.findUnique({
+      where: { userId: req.user.userId },
+    });
+    if (!supplier) {
+      return res.status(404).json({ message: "Supplier profile not found" });
+    }
+
     const where = {
-      selectedSupplierUserId: req.user.userId,
+      supplierId: supplier.id,
       ...(status ? { status } : {}),
       ...(search
         ? { OR: [{ orderCode: { contains: search, mode: "insensitive" } }] }
@@ -267,9 +272,28 @@ router.get("/orders", auth, requireSupplier, async (req, res) => {
       prisma.order.findMany({
         where,
         include: {
-          customer: { select: { accountInfo: true, id: true } },
+          customer: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
+          },
           items: {
-            include: { product: { select: { name: true, category: true } } },
+            include: {
+              product: {
+                select: {
+                  name: true,
+                  category: true,
+                  images: true,
+                  price: true,
+                },
+              },
+            },
           },
         },
         orderBy: { createdAt: "desc" },
@@ -343,6 +367,13 @@ router.patch(
 // Get supplier dashboard statistics
 router.get("/dashboard", auth, requireSupplier, async (req, res) => {
   try {
+    const supplier = await prisma.supplier.findUnique({
+      where: { userId: req.user.userId },
+    });
+    if (!supplier) {
+      return res.status(404).json({ message: "Supplier profile not found" });
+    }
+
     const [
       totalOrders,
       pendingOrders,
@@ -352,27 +383,50 @@ router.get("/dashboard", auth, requireSupplier, async (req, res) => {
       recentOrders,
     ] = await Promise.all([
       prisma.order.count({
-        where: { selectedSupplierUserId: req.user.userId },
+        where: { supplierId: supplier.id },
       }),
       prisma.order.count({
-        where: { selectedSupplierUserId: req.user.userId, status: "pending" },
+        where: { supplierId: supplier.id, status: "pending" },
       }),
       prisma.order.count({
-        where: { selectedSupplierUserId: req.user.userId, status: "confirmed" },
+        where: { supplierId: supplier.id, status: "confirmed" },
       }),
       prisma.supplierPrice.count({
-        where: { supplierUserId: req.user.userId },
+        where: { supplierId: supplier.id },
       }),
       prisma.order.aggregate({
         _sum: { totalAmount: true },
         where: {
-          selectedSupplierUserId: req.user.userId,
+          supplierId: supplier.id,
           status: { in: ["confirmed", "packed", "dispatched", "delivered"] },
         },
       }),
       prisma.order.findMany({
-        where: { selectedSupplierUserId: req.user.userId },
-        include: { customer: { select: { accountInfo: true, id: true } } },
+        where: { supplierId: supplier.id },
+        include: {
+          customer: {
+            include: {
+              user: {
+                select: {
+                  name: true,
+                  email: true,
+                  phoneNumber: true,
+                },
+              },
+            },
+          },
+          items: {
+            include: {
+              product: {
+                select: {
+                  name: true,
+                  category: true,
+                  price: true,
+                },
+              },
+            },
+          },
+        },
         orderBy: { createdAt: "desc" },
         take: 5,
       }),
@@ -390,6 +444,27 @@ router.get("/dashboard", auth, requireSupplier, async (req, res) => {
       where: { id: { in: top.map((t) => t.productId) } },
     });
 
+    const formattedRecentOrders = recentOrders.map((order) => ({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      totalAmount: order.totalAmount,
+      createdAt: order.createdAt,
+      customer: {
+        name: order.customer.user.name,
+        email: order.customer.user.email,
+        phoneNumber: order.customer.user.phoneNumber,
+      },
+      items: order.items.map((item) => ({
+        quantity: item.quantity,
+        product: {
+          name: item.product.name,
+          category: item.product.category,
+          price: item.product.price,
+        },
+      })),
+    }));
+
     res.json({
       statistics: {
         totalOrders,
@@ -398,7 +473,7 @@ router.get("/dashboard", auth, requireSupplier, async (req, res) => {
         totalProducts,
         totalRevenue: revenueAgg._sum.totalAmount || 0,
       },
-      recentOrders,
+      recentOrders: formattedRecentOrders,
       topProducts,
     });
   } catch (error) {

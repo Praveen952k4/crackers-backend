@@ -1,20 +1,20 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
-const { prisma } = require('./lib/prisma');
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const { prisma } = require("./lib/prisma");
 
 // Import routes
-const authRoutes = require('./routes/auth');
-const productRoutes = require('./routes/products');
-const accountRoutes = require('./routes/account');
-const orderRoutes = require('./routes/orders');
-const adminRoutes = require('./routes/admin');
-const supplierRoutes = require('./routes/supplier');
-const transporterRoutes = require('./routes/transporter');
-const contactRoutes = require('./routes/contact');
-const cartRoutes=require('./routes/cart');
+const authRoutes = require("./routes/auth");
+const productRoutes = require("./routes/products");
+const accountRoutes = require("./routes/account");
+const orderRoutes = require("./routes/orders");
+const adminRoutes = require("./routes/admin");
+const supplierRoutes = require("./routes/supplier");
+const transporterRoutes = require("./routes/transporter");
+const contactRoutes = require("./routes/contact");
+const cartRoutes = require("./routes/cart");
 
 const app = express();
 
@@ -25,75 +25,86 @@ app.use(helmet());
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // limit each IP to 100 requests per windowMs
-  message: 'Too many requests from this IP, please try again later.'
+  message: "Too many requests from this IP, please try again later.",
 });
 app.use(limiter);
 
 // CORS configuration
-app.use(cors({
-  origin: process.env.NODE_ENV === 'production' 
-    ? ['https://your-frontend-domain.vercel.app', 'https://your-frontend-domain.com']
-    : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:5173', 'http://localhost:8080'],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
+app.use(
+  cors({
+    origin:
+      process.env.NODE_ENV === "production"
+        ? [
+            "https://your-frontend-domain.vercel.app",
+            "https://your-frontend-domain.com",
+          ]
+        : [
+            "http://localhost:3000",
+            "http://localhost:3001",
+            "http://localhost:5173",
+            "http://localhost:8080",
+          ],
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 
 // Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 // PostgreSQL connection (Prisma) health check
 (async () => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    console.log('PostgreSQL connected');
+    console.log("PostgreSQL connected");
   } catch (error) {
-    console.error('PostgreSQL connection error:', error);
+    console.error("PostgreSQL connection error:", error);
     process.exit(1);
   }
 })();
 
 // Use routes
-app.use('/api/auth', authRoutes);
-app.use('/api/products', productRoutes);
-app.use('/api/account', accountRoutes);
-app.use('/api/orders', orderRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/supplier', supplierRoutes);
-app.use('/api/transporter', transporterRoutes);
-app.use('/api/contact', contactRoutes);
-app.use('/api/cart', cartRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/products", productRoutes);
+app.use("/api/account", accountRoutes);
+app.use("/api/orders", orderRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/supplier", supplierRoutes);
+app.use("/api/transporter", transporterRoutes);
+app.use("/api/contact", contactRoutes);
+app.use("/api/cart", cartRoutes);
 // Health check endpoint
-app.get('/health', (req, res) => {
+app.get("/health", (req, res) => {
   res.json({
-    status: 'OK',
-    message: 'Crackers E-commerce API is running',
+    status: "OK",
+    message: "Crackers E-commerce API is running",
     timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development'
+    environment: process.env.NODE_ENV || "development",
   });
 });
 
 // Root endpoint with API information
-app.get('/', (req, res) => {
+app.get("/", (req, res) => {
   res.json({
-    message: 'Crackers E-commerce Backend API',
-    version: '1.0.0',
-    status: 'running',
-    environment: process.env.NODE_ENV || 'development',
+    message: "Crackers E-commerce Backend API",
+    version: "1.0.0",
+    status: "running",
+    environment: process.env.NODE_ENV || "development",
     endpoints: {
-      auth: '/api/auth',
-      products: '/api/products',
-      orders: '/api/orders',
-      admin: '/api/admin',
-      supplier: '/api/supplier',
-      transporter: '/api/transporter',
-      contact: '/api/contact',
-      account: '/api/account',
-      cart: '/api/cart',
-      health: '/health'
+      auth: "/api/auth",
+      products: "/api/products",
+      orders: "/api/orders",
+      admin: "/api/admin",
+      supplier: "/api/supplier",
+      transporter: "/api/transporter",
+      contact: "/api/contact",
+      account: "/api/account",
+      cart: "/api/cart",
+      health: "/health",
     },
-    documentation: 'Check the README.md file for detailed API documentation'
+    documentation: "Check the README.md file for detailed API documentation",
   });
 });
 
@@ -101,47 +112,56 @@ app.get('/', (req, res) => {
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({
-    message: 'Something went wrong!',
-    error: process.env.NODE_ENV === 'development' ? err.message : 'Internal server error'
+    message: "Something went wrong!",
+    error:
+      process.env.NODE_ENV === "development"
+        ? err.message
+        : "Internal server error",
   });
 });
 
 // 404 handler
-app.use('*', (req, res) => {
+app.use("*", (req, res) => {
   res.status(404).json({
-    message: 'Endpoint not found',
+    message: "Endpoint not found",
     availableEndpoints: [
-      '/api/auth',
-      '/api/products',
-      '/api/orders',
-      '/api/admin',
-      '/api/supplier',
-      '/api/transporter',
-      '/api/contact',
-      '/api/account',
-      '/health'
-    ]
+      "/api/auth",
+      "/api/products",
+      "/api/orders",
+      "/api/admin",
+      "/api/supplier",
+      "/api/transporter",
+      "/api/contact",
+      "/api/account",
+      "/health",
+    ],
   });
 });
 
 // Port configuration for Vercel
-const PORT = 5001;
+const PORT = process.env.PORT || 5000;
 
 // Start server
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
-  console.log(`API Documentation: ${process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : `http://localhost:${PORT}`}`);
+  console.log(
+    `API Documentation: ${
+      process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : `http://localhost:${PORT}`
+    }`
+  );
 });
 
 // Handle graceful shutdown
-process.on('SIGTERM', async () => {
-  console.log('SIGTERM received, shutting down gracefully');
+process.on("SIGTERM", async () => {
+  console.log("SIGTERM received, shutting down gracefully");
   await prisma.$disconnect();
   process.exit(0);
 });
 
-process.on('SIGINT', async () => {
-  console.log('SIGINT received, shutting down gracefully');
+process.on("SIGINT", async () => {
+  console.log("SIGINT received, shutting down gracefully");
   await prisma.$disconnect();
   process.exit(0);
 });

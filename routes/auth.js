@@ -51,7 +51,7 @@ const router = express.Router();
 // Register With OTP
 router.post("/register", async (req, res) => {
   try {
-    const { name, email, phoneNumber, type, role } = req.body;
+    const { name, email, phoneNumber, type, role, password } = req.body;
 
     // At least one of email or phone number is required
     if (!email && !phoneNumber) {
@@ -78,7 +78,7 @@ router.post("/register", async (req, res) => {
     if (existing)
       return res.status(400).json({ message: "User already exists" });
 
-    const hashedPassword = await bcrypt.hash("password", 10); // Default password that should be changed
+    const hashedPassword = await bcrypt.hash(password, 10); // Default password that should be changed
 
     const created = await prisma.user.create({
       data: {
@@ -147,11 +147,6 @@ router.post("/login", async (req, res) => {
           ...(email ? [{ email }] : []),
           ...(phoneNumber ? [{ phoneNumber }] : []),
         ],
-      },
-      include: {
-        customer: true,
-        supplier: true,
-        transporter: true,
       },
     });
 

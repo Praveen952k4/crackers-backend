@@ -12,7 +12,7 @@ router.get("/orders", auth, requireAdmin, async (req, res) => {
     const { page = 1, limit = 10, status, supplier, orderId } = req.query;
     const where = {
       ...(status ? { status } : {}),
-      ...(supplier ? { supplierUserId: supplier } : {}),
+      ...(supplier ? { supplierId: supplier } : {}),
       ...(orderId
         ? { orderCode: { contains: orderId, mode: "insensitive" } }
         : {}),
@@ -34,7 +34,6 @@ router.get("/orders", auth, requireAdmin, async (req, res) => {
           },
           supplier: {
             include: {
-              supplier: true,
               user: {
                 select: {
                   name: true,
@@ -100,34 +99,58 @@ router.get("/suppliers", auth, requireAdmin, async (req, res) => {
   try {
     const { page = 1, limit = 10, search } = req.query;
     const where = {
-      role: "supplier",
+      user: {
+        role: "supplier",
+      },
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { email: { contains: search, mode: "insensitive" } },
-              { phoneNumber: { contains: search, mode: "insensitive" } },
+              { user: { name: { contains: search, mode: "insensitive" } } },
+              { user: { email: { contains: search, mode: "insensitive" } } },
               {
-                supplier: {
-                  shopName: { contains: search, mode: "insensitive" },
+                user: {
+                  phoneNumber: { contains: search, mode: "insensitive" },
                 },
               },
+              { shopName: { contains: search, mode: "insensitive" } },
             ],
           }
         : {}),
     };
 
     const [suppliers, total] = await Promise.all([
-      prisma.user.findMany({
+      prisma.supplier.findMany({
         where,
         include: {
-          supplier: true,
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phoneNumber: true,
+              isActive: true,
+              isBlacklisted: true,
+              createdAt: true,
+            },
+          },
+          supplierPrices: {
+            select: {
+              price: true,
+              isAvailable: true,
+              product: {
+                select: {
+                  name: true,
+                  category: true,
+                },
+              },
+            },
+          },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: { user: { createdAt: "desc" } },
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
       }),
-      prisma.user.count({ where }),
+      prisma.supplier.count({ where }),
     ]);
     res.json({
       suppliers,

@@ -105,23 +105,14 @@ router.put("/me", auth, async (req, res) => {
         return [updatedUser, profileData];
       }
     );
-    const user = await prisma.user.update({
-      where: { id: id },
-      data: updates,
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        accountInfo: true,
-        supplierInfo: true,
-        transporterInfo: true,
-        addresses: true,
-        isActive: true,
-        isBlacklisted: true,
-        createdAt: true,
+
+    res.json({
+      message: "Profile updated successfully",
+      user: {
+        ...updatedUser,
+        profile: profileData,
       },
     });
-    res.json({ message: "Profile updated successfully", user });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }
@@ -131,27 +122,41 @@ router.put("/me", auth, async (req, res) => {
 router.post("/me/addresses", auth, requireCustomer, async (req, res) => {
   try {
     const { address } = req.body;
-    const current = await prisma.user.findUnique({
-      where: { id: req.user.userId },
-      select: { addresses: true },
+
+    const customer = await prisma.customer.findUnique({
+      where: { userId: req.user.userId },
+      select: { id: true, addresses: true },
     });
-    const nextAddresses = Array.isArray(current?.addresses)
-      ? [...current.addresses, address]
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
+
+    const nextAddresses = Array.isArray(customer.addresses)
+      ? [...customer.addresses, address]
       : [address];
-    const user = await prisma.user.update({
-      where: { id: req.user.userId },
+
+    const updatedCustomer = await prisma.customer.update({
+      where: { userId: req.user.userId },
       data: { addresses: nextAddresses },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        accountInfo: true,
-        supplierInfo: true,
-        transporterInfo: true,
-        addresses: true,
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            role: true,
+          },
+        },
       },
     });
-    res.json({ message: "Address added successfully", user });
+
+    res.json({
+      message: "Address added successfully",
+      customer: {
+        ...updatedCustomer,
+        user: updatedCustomer.user,
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }
@@ -161,21 +166,43 @@ router.post("/me/addresses", auth, requireCustomer, async (req, res) => {
 router.delete("/me/addresses/:idx", auth, requireCustomer, async (req, res) => {
   try {
     const idx = parseInt(req.params.idx);
-    const current = await prisma.user.findUnique({
-      where: { id: req.user.userId },
-      select: { addresses: true },
-    });
-    if (!current) return res.status(404).json({ message: "User not found" });
-    const addresses = Array.isArray(current.addresses) ? current.addresses : [];
-    if (!addresses[idx])
-      return res.status(404).json({ message: "Address not found" });
-    addresses.splice(idx, 1);
-    const user = await prisma.user.update({
-      where: { id: req.user.userId },
-      data: { addresses },
+    const customer = await prisma.customer.findUnique({
+      where: { userId: req.user.userId },
       select: { id: true, addresses: true },
     });
-    res.json({ message: "Address removed successfully", user });
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
+
+    const addresses = Array.isArray(customer.addresses)
+      ? customer.addresses
+      : [];
+    if (!addresses[idx])
+      return res.status(404).json({ message: "Address not found" });
+
+    addresses.splice(idx, 1);
+    const updatedCustomer = await prisma.customer.update({
+      where: { userId: req.user.userId },
+      data: { addresses },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    res.json({
+      message: "Address removed successfully",
+      customer: {
+        ...updatedCustomer,
+        user: updatedCustomer.user,
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }
@@ -184,13 +211,42 @@ router.delete("/me/addresses/:idx", auth, requireCustomer, async (req, res) => {
 // Supplier: Update supplier info
 router.put("/me/supplier-info", auth, requireSupplier, async (req, res) => {
   try {
-    const { supplierInfo } = req.body;
-    const user = await prisma.user.update({
-      where: { id: req.user.userId },
-      data: { supplierInfo },
-      select: { id: true, supplierInfo: true },
+    const { shopName, shopAddress, activeYears, brandsProvided } = req.body;
+
+    const supplier = await prisma.supplier.findUnique({
+      where: { userId: req.user.userId },
     });
-    res.json({ message: "Supplier info updated successfully", user });
+    if (!supplier)
+      return res.status(404).json({ message: "Supplier profile not found" });
+
+    const updatedSupplier = await prisma.supplier.update({
+      where: { userId: req.user.userId },
+      data: {
+        shopName: shopName || supplier.shopName,
+        shopAddress: shopAddress || supplier.shopAddress,
+        activeYears: activeYears || supplier.activeYears,
+        brandsProvided: brandsProvided || supplier.brandsProvided,
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phoneNumber: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    res.json({
+      message: "Supplier info updated successfully",
+      supplier: {
+        ...updatedSupplier,
+        user: updatedSupplier.user,
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }

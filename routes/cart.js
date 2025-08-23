@@ -144,14 +144,29 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       return res.status(400).json({ message: "Supplier is required" });
 
     // Validate supplier
-    const supplier = await prisma.user.findUnique({
-      where: { id: selectedSupplier, role: "supplier", isActive: true },
+    const supplier = await prisma.supplier.findFirst({
+      where: {
+        userId: selectedSupplier,
+        user: {
+          isActive: true,
+        },
+      },
+      include: {
+        user: true,
+      },
     });
     if (!supplier)
       return res.status(400).json({ message: "Invalid supplier selected" });
 
-    const cartItems = await prisma.cart.findMany({
+    // Get customer profile
+    const customer = await prisma.customer.findUnique({
       where: { userId: req.user.userId },
+    });
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
+
+    const cartItems = await prisma.cart.findMany({
+      where: { customerId: customer.id },
       include: { product: true },
     });
     if (!cartItems.length)
@@ -165,7 +180,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       const supplierPrice = await prisma.supplierPrice.findFirst({
         where: {
           productId: item.productId,
-          supplierUserId: selectedSupplier,
+          supplierId: supplier.id,
           isAvailable: true,
         },
       });
@@ -178,10 +193,10 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       subtotal += lineTotal;
 
       orderItemsData.push({
-        productId: item.productId,
+        product: { connect: { id: item.productId } },
         quantity: item.quantity,
         price: supplierPrice.price,
-        supplierUserId: selectedSupplier,
+        supplier: { connect: { id: supplier.id } },
       });
     }
 
@@ -233,15 +248,25 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
           createdOrder = await tx.order.create({
             data: {
               orderCode,
-              customerUserId: req.user.userId,
-              selectedSupplierUserId: selectedSupplier,
+              customer: { connect: { id: customer.id } },
+              supplier: { connect: { id: supplier.id } },
               subtotal,
               discount,
               couponCode: couponCode ? couponCode.toUpperCase() : null,
               totalAmount,
-              items: { createMany: { data: orderItemsData } },
+              items: {
+                create: orderItemsData,
+              },
+              status: "pending",
             },
-            include: { items: true },
+            include: {
+              items: {
+                include: {
+                  product: true,
+                  supplier: true,
+                },
+              },
+            },
           });
           break;
         } catch (e) {
@@ -256,7 +281,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         });
       }
 
-      await tx.cart.deleteMany({ where: { userId: req.user.userId } });
+      await tx.cart.deleteMany({ where: { customerId: customer.id } });
 
       return createdOrder;
     });
