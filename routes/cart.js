@@ -32,7 +32,7 @@ router.post("/add", auth, requireCustomer, async (req, res) => {
     if (existing) {
       await prisma.cart.update({
         where: { id: existing.id },
-        data: { quantity: existing.quantity + quantity },
+        data: { quantity: quantity },
       });
     } else {
       await prisma.cart.create({
@@ -63,23 +63,23 @@ router.delete(
       const customer = await prisma.customer.findUnique({
         where: { userId: req.user.userId },
       });
+      console.log(customer.id, cartItemId);
       if (!customer)
         return res.status(404).json({ message: "Customer profile not found" });
 
       // Validate cart item exists and belongs to customer
       const cartItem = await prisma.cart.findFirst({
         where: {
-          id: cartItemId,
+          productId: cartItemId,
           customerId: customer.id,
         },
       });
 
       if (!cartItem)
         return res.status(404).json({ message: "Cart item not found" });
-
       // Delete cart item
       await prisma.cart.delete({
-        where: { id: cartItemId },
+        where: { id: cartItem.id },
       });
 
       res.json({ message: "Item removed from cart" });
