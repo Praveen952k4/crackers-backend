@@ -105,7 +105,9 @@ model Supplier {
   shopAddress     String
   activeYears     Int
   brandsProvided  String[]
+  rating          Float?
   productPrices   SupplierPrice[]
+  orders          OrderItem[]
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }
@@ -208,6 +210,8 @@ model OrderItem {
   order       Order    @relation(fields: [orderId], references: [id])
   productId   String
   product     Product  @relation(fields: [productId], references: [id])
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
   quantity    Int
   price       Float
 }
