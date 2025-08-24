@@ -78,13 +78,13 @@ router.post("/register", async (req, res) => {
     if (existing)
       return res.status(400).json({ message: "User already exists" });
 
-    const hashedPassword = await bcrypt.hash(password, 10); // Default password that should be changed
+    const hashedPassword = await bcrypt.hash("password", 10); // Default password that should be changed
 
     const created = await prisma.user.create({
       data: {
         name,
-        email: email || null,
-        phoneNumber: phoneNumber || null,
+        email: email || "",
+        phoneNumber: phoneNumber || "",
         password: hashedPassword,
         role,
         isFullyRegistered: false,

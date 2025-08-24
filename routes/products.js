@@ -185,7 +185,7 @@ router.post("/", auth, requireAdmin, async (req, res) => {
         image: image || null,
         youtubeUrl: youtubeUrl || null,
         stock: stock !== undefined ? Number(stock) : undefined,
-        createdBy: { connect: { id: req.user.userId } },
+        // createdBy: { connect: { id: req.user.userId } },
       },
     });
     res.status(201).json({ message: "Product added successfully", product });
