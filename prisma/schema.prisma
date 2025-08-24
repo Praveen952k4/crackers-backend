@@ -78,19 +78,11 @@ model User {
 
 // Customer specific details
 model Customer {
-  id              String    @id @default(uuid())
-  userId          String    @unique
-  user            User      @relation(fields: [userId], references: [id])
+  id              String    @id
+  user            User      @relation(fields: [id], references: [id])
   dateOfBirth     DateTime?
   whatsappNumber  String?
   addresses       Json[]    // Array of delivery addresses
-  aadhaarNumber   String?   @unique
-  aadhaarLast4    String?   @db.VarChar(4)
-  aadhaarRef      String?
-  kycStatus       String?   // unverified|pending|verified|rejected
-  kycVerifiedAt   DateTime?
-  kycProvider     String?
-  kycMeta         Json?
   cart            Cart[]    // One-to-many relation with cart items
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -98,9 +90,8 @@ model Customer {
 
 // Supplier specific details
 model Supplier {
-  id              String    @id @default(uuid())
-  userId          String    @unique
-  user            User      @relation(fields: [userId], references: [id])
+  id              String    @id
+  user            User      @relation(fields: [id], references: [id])
   shopName        String
   shopAddress     String
   activeYears     Int
@@ -114,9 +105,8 @@ model Supplier {
 
 // Transporter specific details
 model Transporter {
-  id                   String    @id @default(uuid())
-  userId               String    @unique
-  user                 User      @relation(fields: [userId], references: [id])
+  id                   String    @id
+  user                 User      @relation(fields: [id], references: [id])
   vehicleName          String
   vehicleNumber        String    @unique
   driverContactNumber  String

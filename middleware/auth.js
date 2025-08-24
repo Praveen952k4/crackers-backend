@@ -10,13 +10,15 @@ const auth = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    console.log(decoded.id);
     const user = await prisma.user.findUnique({
-      where: { id: decoded.userId ? decoded.userId : decoded.id },
+      where: { id: decoded.userId },
       select: {
         id: true,
         role: true,
         isBlacklisted: true,
+        name: true,
+        email: true,
+        phoneNumber: true,
       },
     });
 
@@ -24,7 +26,13 @@ const auth = async (req, res, next) => {
       throw new Error();
     }
 
-    req.user = { userId: user.id, role: user.role };
+    req.user = {
+      userId: user.id,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+    };
     next();
   } catch (error) {
     res.status(401).json({ message: "Please authenticate" });

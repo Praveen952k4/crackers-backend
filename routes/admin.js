@@ -206,7 +206,7 @@ router.post("/suppliers", auth, requireAdmin, async (req, res) => {
 
       const supplier = await prisma.supplier.create({
         data: {
-          userId: user.id,
+          id: user.id,
           shopName,
           shopAddress,
           activeYears: parseInt(activeYears) || 0,
@@ -256,7 +256,7 @@ router.put("/suppliers/:supplierId", auth, requireAdmin, async (req, res) => {
       });
 
       const supplier = await prisma.supplier.update({
-        where: { userId: req.params.supplierId },
+        where: { id: req.params.supplierId },
         data: {
           shopName,
           shopAddress,
@@ -300,7 +300,7 @@ router.get("/products", auth, requireAdmin, async (req, res) => {
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        include: { createdBy: { select: { accountInfo: true, id: true } } },
+        include: { supplierPrices: true },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
@@ -339,7 +339,6 @@ router.post("/products", auth, requireAdmin, async (req, res) => {
         image,
         youtubeUrl,
         stock: stock ? Number(stock) : undefined,
-        createdBy: { connect: { id: req.user.userId } },
       },
     });
     res.status(201).json({ message: "Product added successfully", product });
@@ -404,7 +403,9 @@ router.get("/coupons", auth, requireAdmin, async (req, res) => {
     const [coupons, total] = await Promise.all([
       prisma.coupon.findMany({
         where,
-        include: { createdBy: { select: { accountInfo: true, id: true } } },
+        include: {
+          createdBy: { select: { id: true, name: true, email: true } },
+        },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
@@ -502,6 +503,7 @@ router.patch(
       });
       if (!existing)
         return res.status(404).json({ message: "Coupon not found" });
+      return res.status(404).json({ message: "Coupon not found" });
       const coupon = await prisma.coupon.update({
         where: { id: req.params.couponId },
         data: { isActive: !existing.isActive },
@@ -523,7 +525,9 @@ router.get("/contacts", auth, requireAdmin, async (req, res) => {
     const [contacts, total] = await Promise.all([
       prisma.contact.findMany({
         where,
-        include: { repliedBy: { select: { accountInfo: true, id: true } } },
+        include: {
+          repliedBy: { select: { id: true, name: true, email: true } },
+        },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
@@ -673,13 +677,10 @@ router.get("/deliveries", auth, requireAdmin, async (req, res) => {
             },
           },
           transporter: {
-            include: {
-              user: {
-                select: {
-                  name: true,
-                  phoneNumber: true,
-                },
-              },
+            select: {
+              id: true,
+              name: true,
+              phoneNumber: true,
               transporter: true,
             },
           },

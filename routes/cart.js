@@ -13,8 +13,12 @@ router.post("/add", auth, requireCustomer, async (req, res) => {
     }
 
     // Get customer profile
+    if (!req.user || !req.user.userId) {
+      return res.status(400).json({ message: "User ID not found in request" });
+    }
+
     const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
+      where: { id: req.user.userId },
     });
     if (!customer)
       return res.status(404).json({ message: "Customer profile not found" });
@@ -60,8 +64,14 @@ router.delete(
       const { cartItemId } = req.params;
 
       // Get customer profile
+      if (!req.user || !req.user.userId) {
+        return res
+          .status(400)
+          .json({ message: "User ID not found in request" });
+      }
+
       const customer = await prisma.customer.findUnique({
-        where: { userId: req.user.userId },
+        where: { id: req.user.userId },
       });
       console.log(customer.id, cartItemId);
       if (!customer)
@@ -92,8 +102,12 @@ router.delete(
 // Get cart items
 router.get("/", auth, requireCustomer, async (req, res) => {
   try {
+    if (!req.user || !req.user.userId) {
+      return res.status(400).json({ message: "User ID not found in request" });
+    }
+
     const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
+      where: { id: req.user.userId },
     });
     if (!customer)
       return res.status(404).json({ message: "Customer profile not found" });
@@ -142,29 +156,44 @@ router.get("/", auth, requireCustomer, async (req, res) => {
 // Checkout: create order from cart
 router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
-    const { selectedSupplier, couponCode } = req.body;
+    const { selectedSupplier, couponCode, deliveryAddress } = req.body;
 
     if (!selectedSupplier)
       return res.status(400).json({ message: "Supplier is required" });
 
+    if (!deliveryAddress)
+      return res.status(400).json({ message: "Delivery address is required" });
+
     // Validate supplier
-    const supplier = await prisma.supplier.findFirst({
+    const supplier = await prisma.supplier.findUnique({
       where: {
-        userId: selectedSupplier,
-        user: {
-          isActive: true,
-        },
+        id: selectedSupplier,
       },
       include: {
         user: true,
       },
     });
-    if (!supplier)
-      return res.status(400).json({ message: "Invalid supplier selected" });
 
-    // Get customer profile
+    if (!supplier) {
+      return res.status(400).json({ message: "Supplier not found" });
+    }
+
+    if (supplier.user.isBlacklisted || !supplier.user.isFullyRegistered) {
+      return res
+        .status(400)
+        .json({ message: "Supplier is not available for orders" });
+    }
+
+    // Get customer profile with associated user data
+    console.log("User data:", JSON.stringify(req.user)); // Debug user data with full object stringified
+
+    if (!req.user || !req.user.userId) {
+      return res.status(400).json({ message: "User ID not found in request" });
+    }
+
     const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
+      where: { id: req.user.userId },
+      include: { user: true },
     });
     if (!customer)
       return res.status(404).json({ message: "Customer profile not found" });
@@ -252,8 +281,13 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
           createdOrder = await tx.order.create({
             data: {
               orderCode,
-              customer: { connect: { id: customer.id } },
-              supplier: { connect: { id: supplier.id } },
+              customerUserId: customer.id,
+              supplierUserId: supplier.id,
+              customerName: customer.user?.name || "Customer", // Use customer.user.name from the included relation
+              customerMobile: customer.user?.phoneNumber || "",
+              customerWhatsapp: customer.whatsappNumber || "",
+              customerEmail: customer.user?.email || "",
+              deliveryAddress: deliveryAddress,
               subtotal,
               discount,
               couponCode: couponCode ? couponCode.toUpperCase() : null,

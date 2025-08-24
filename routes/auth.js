@@ -96,7 +96,7 @@ router.post("/register", async (req, res) => {
     if (role === "customer") {
       await prisma.customer.create({
         data: {
-          userId: created.id,
+          id: created.id,
           whatsappNumber: phoneNumber, // Default to phone number
           addresses: [], // Initialize empty addresses array
         },
@@ -104,7 +104,7 @@ router.post("/register", async (req, res) => {
     } else if (role === "supplier") {
       await prisma.supplier.create({
         data: {
-          userId: created.id,
+          id: created.id,
           shopName: "", // To be filled later
           shopAddress: "", // To be filled later
           activeYears: 0,
@@ -114,9 +114,9 @@ router.post("/register", async (req, res) => {
     } else if (role === "transporter") {
       await prisma.transporter.create({
         data: {
-          userId: created.id,
+          id: created.id,
           vehicleName: "", // To be filled later
-          vehicleNumber: "", // To be filled later
+          vehicleNumber: `TMP-${Date.now()}`, // Temporary unique value, to be updated later
           driverContactNumber: phoneNumber || "", // Default to registered phone
           cleanerContactNumber: null,
         },
@@ -148,6 +148,11 @@ router.post("/login", async (req, res) => {
           ...(phoneNumber ? [{ phoneNumber }] : []),
         ],
       },
+      include: {
+        customer: true,
+        supplier: true,
+        transporter: true,
+      },
     });
 
     if (!user) return res.status(400).json({ message: "Invalid credentials" });
@@ -163,7 +168,10 @@ router.post("/login", async (req, res) => {
     );
 
     // Get role-specific profile data
-    const profileData = user[user.role.toLowerCase()];
+    let profileData = null;
+    if (user.role === "customer") profileData = user.customer;
+    else if (user.role === "supplier") profileData = user.supplier;
+    else if (user.role === "transporter") profileData = user.transporter;
 
     res.json({
       token,
@@ -257,6 +265,11 @@ router.post("/verify-otp", async (req, res) => {
           { phoneNumber: type === "phone" ? destination : undefined },
         ],
       },
+      include: {
+        customer: true,
+        supplier: true,
+        transporter: true,
+      },
     });
 
     if (!user) {
@@ -298,11 +311,18 @@ router.post("/verify-otp", async (req, res) => {
 
     // Generate JWT token
     const token = jwt.sign(
-      { id: user.id, role: user.role },
+      { userId: user.id, role: user.role },
       process.env.JWT_SECRET,
       { expiresIn: "24h" }
     );
     let emailOrPhone = type === "email" ? "email" : "phoneNumber";
+
+    // Get role-specific profile data
+    let profileData = null;
+    if (user.role === "customer") profileData = user.customer;
+    else if (user.role === "supplier") profileData = user.supplier;
+    else if (user.role === "transporter") profileData = user.transporter;
+
     res.json({
       token,
       user: {
@@ -311,6 +331,8 @@ router.post("/verify-otp", async (req, res) => {
         email: user.email,
         phoneNumber: user.phoneNumber,
         role: user.role,
+        isFullyRegistered: user.isFullyRegistered,
+        profile: profileData,
       },
     });
   } catch (err) {
