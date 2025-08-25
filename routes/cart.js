@@ -73,20 +73,21 @@ router.delete(
       const customer = await prisma.customer.findUnique({
         where: { id: req.user.userId },
       });
-      console.log(customer.id, cartItemId);
+
       if (!customer)
         return res.status(404).json({ message: "Customer profile not found" });
 
       // Validate cart item exists and belongs to customer
       const cartItem = await prisma.cart.findFirst({
         where: {
-          productId: cartItemId,
+          id: cartItemId,
           customerId: customer.id,
         },
       });
 
       if (!cartItem)
         return res.status(404).json({ message: "Cart item not found" });
+
       // Delete cart item
       await prisma.cart.delete({
         where: { id: cartItem.id },
@@ -112,6 +113,7 @@ router.get("/", auth, requireCustomer, async (req, res) => {
     if (!customer)
       return res.status(404).json({ message: "Customer profile not found" });
 
+    // Get cart items
     const cartItems = await prisma.cart.findMany({
       where: { customerId: customer.id },
       select: {
@@ -147,7 +149,99 @@ router.get("/", auth, requireCustomer, async (req, res) => {
       },
       orderBy: { createdAt: "asc" },
     });
-    res.json(cartItems);
+
+    // Get available dropoff points
+    const dropoffPoints = await prisma.dropoffPoint.findMany({
+      where: {
+        isActive: true,
+        status: "active",
+      },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        landmark: true,
+        city: true,
+        state: true,
+        pincode: true,
+        contactNumber: true,
+        transporters: {
+          where: {
+            isActive: true,
+          },
+          select: {
+            transporterId: true,
+          },
+        },
+      },
+      orderBy: {
+        name: "asc",
+      },
+    });
+
+    // Check if there are available dropoff points
+    if (dropoffPoints.length === 0) {
+      return res.status(400).json({
+        message:
+          "No active dropoff points available for delivery. Please try again later.",
+        cartItems,
+      });
+    }
+
+    res.json({
+      cartItems,
+      dropoffPoints,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Get available dropoff points
+router.get("/dropoff-points", auth, requireCustomer, async (req, res) => {
+  try {
+    const { city, pincode } = req.query;
+
+    const where = {
+      isActive: true,
+      status: "active",
+      ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
+      ...(pincode
+        ? { pincode: { contains: pincode, mode: "insensitive" } }
+        : {}),
+    };
+
+    const dropoffPoints = await prisma.dropoffPoint.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        landmark: true,
+        city: true,
+        state: true,
+        pincode: true,
+        contactNumber: true,
+        transporters: {
+          where: {
+            isActive: true,
+          },
+          select: {
+            transporterId: true,
+          },
+        },
+      },
+      orderBy: {
+        name: "asc",
+      },
+    });
+
+    res.json({
+      dropoffPoints,
+      count: dropoffPoints.length,
+      message:
+        "Select a dropoff point for your delivery. All orders must be delivered to a dropoff point.",
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -156,13 +250,34 @@ router.get("/", auth, requireCustomer, async (req, res) => {
 // Checkout: create order from cart
 router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
-    const { selectedSupplier, couponCode, deliveryAddress } = req.body;
+    const { selectedSupplier, couponCode, dropoffPointId } = req.body;
 
     if (!selectedSupplier)
       return res.status(400).json({ message: "Supplier is required" });
 
-    if (!deliveryAddress)
-      return res.status(400).json({ message: "Delivery address is required" });
+    // Validate that dropoffPointId is provided
+    if (!dropoffPointId) {
+      return res.status(400).json({
+        message: "Dropoff point is required for delivery",
+      });
+    }
+
+    // Validate dropoff point exists and is active
+    const dropoffPoint = await prisma.dropoffPoint.findUnique({
+      where: { id: dropoffPointId },
+    });
+
+    if (!dropoffPoint) {
+      return res
+        .status(400)
+        .json({ message: "Selected dropoff point not found" });
+    }
+
+    if (dropoffPoint.status !== "active" || !dropoffPoint.isActive) {
+      return res
+        .status(400)
+        .json({ message: "Selected dropoff point is not currently active" });
+    }
 
     // Validate supplier
     const supplier = await prisma.supplier.findUnique({
@@ -287,7 +402,9 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
               customerMobile: customer.user?.phoneNumber || "",
               customerWhatsapp: customer.whatsappNumber || "",
               customerEmail: customer.user?.email || "",
-              deliveryAddress: deliveryAddress,
+              deliveryAddress: `Dropoff Point: ${dropoffPoint.name}`,
+              // Connect dropoff point
+              dropoffPoint: { connect: { id: dropoffPointId } },
               subtotal,
               discount,
               couponCode: couponCode ? couponCode.toUpperCase() : null,

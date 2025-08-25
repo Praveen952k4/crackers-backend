@@ -48,6 +48,12 @@ enum ContactStatus {
   closed
 }
 
+enum DropoffPointStatus {
+  active
+  inactive
+  maintenance
+}
+
 // Base User table for authentication and basic info
 model User {
   id                String    @id @default(uuid())
@@ -111,8 +117,42 @@ model Transporter {
   vehicleNumber        String    @unique
   driverContactNumber  String
   cleanerContactNumber String?
+  servingDropoffPoints TransporterDropoffPoint[]
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
+}
+
+model DropoffPoint {
+  id                String    @id @default(uuid())
+  name              String
+  address           String
+  landmark          String?
+  city              String
+  state             String
+  pincode           String
+  contactNumber     String?
+  coordinates       Json?     // Optional latitude and longitude
+  status            DropoffPointStatus @default(active)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  // Relations
+  orders            Order[]
+  deliveries        Delivery[]
+  transporters      TransporterDropoffPoint[]
+}
+
+model TransporterDropoffPoint {
+  id              String       @id @default(uuid())
+  transporterId   String
+  transporter     Transporter  @relation(fields: [transporterId], references: [id])
+  dropoffPointId  String
+  dropoffPoint    DropoffPoint @relation(fields: [dropoffPointId], references: [id])
+  isActive        Boolean      @default(true)
+  assignedAt      DateTime     @default(now())
+  
+  @@unique([transporterId, dropoffPointId])
 }
 
 model OtpCode {
@@ -179,6 +219,10 @@ model Order {
   customerEmail        String?
   deliveryAddress      String
   
+  // New fields for dropoff point
+  dropoffPointId       String?
+  dropoffPoint         DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
+  
   subtotal            Float
   discount            Float         @default(0)
   couponCode          String?
@@ -216,6 +260,11 @@ model Delivery {
   pickupPoint          String
   customerName         String
   customerContactNumber String
+  
+  // New fields for dropoff point
+  dropoffPointId       String?
+  dropoffPoint         DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
+  
   status               DeliveryStatus @default(assigned)
   transporterUserId    String?
   transporter          User?          @relation("DeliveryAssignedTransporter", fields: [transporterUserId], references: [id])
