@@ -131,10 +131,10 @@ router.post("/", auth, requireCustomer, async (req, res) => {
       deliveryAddress,
       couponCode,
     } = req.body;
-
+    const {userId} = req.user;
     // Get customer and their cart items
     const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
+      where: { id: userId },
       include: {
         user: true,
         cart: true,
@@ -179,7 +179,7 @@ router.post("/", auth, requireCustomer, async (req, res) => {
       const supplierPrice = await prisma.supplierPrice.findFirst({
         where: {
           productId: cartItem.productId,
-          supplierId: supplier.supplier.id,
+          supplierId: supplier.id,
           isAvailable: true,
         },
       });
@@ -200,7 +200,7 @@ router.post("/", auth, requireCustomer, async (req, res) => {
       subtotal += lineTotal;
       orderItems.push({
         product: { connect: { id: cartItem.productId } },
-        supplier: { connect: { id: supplier.supplier.id } },
+        supplier: { connect: { id: supplier.id } },
         quantity: cartItem.quantity,
         price: supplierPrice.price,
       });
@@ -243,7 +243,6 @@ router.post("/", auth, requireCustomer, async (req, res) => {
       const suffix = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
       return `ORD${y}${m}${day}${suffix}`;
     };
-
     const result = await prisma.$transaction(async (tx) => {
       let orderCode;
       let createdOrder;
@@ -253,8 +252,8 @@ router.post("/", auth, requireCustomer, async (req, res) => {
           createdOrder = await tx.order.create({
             data: {
               orderCode,
-              customerUserId: customer.userId,
-              supplierUserId: supplier.userId,
+              customerUserId: customer.id,
+              supplierUserId: supplier.id,
               subtotal,
               discount,
               couponCode: couponCode ? String(couponCode).toUpperCase() : null,
@@ -262,7 +261,7 @@ router.post("/", auth, requireCustomer, async (req, res) => {
               status: "pending",
               customerName: customerName || customer.user.name,
               customerMobile: customerMobile || customer.user.phoneNumber,
-              customerWhatsapp: customerWhatsapp || customer.whatsappNumber,
+              customerWhatsapp: customerWhatsapp || customer.whatsappNumber || customer.user.phoneNumber,
               customerEmail: customerEmail || customer.user.email,
               deliveryAddress:
                 deliveryAddress ||
@@ -279,16 +278,9 @@ router.post("/", auth, requireCustomer, async (req, res) => {
                   supplier: true,
                 },
               },
-              customer: {
-                include: {
-                  user: true,
-                },
-              },
-              supplier: {
-                include: {
-                  user: true,
-                },
-              },
+              customer: true,
+              supplier: true
+
             },
           });
           break;
@@ -366,40 +358,33 @@ router.get("/", auth, requireAdmin, async (req, res) => {
 router.get("/my-orders", auth, requireCustomer, async (req, res) => {
   try {
     const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
+      where: { id: req.user.userId },
     });
     if (!customer)
       return res.status(404).json({ message: "Customer profile not found" });
 
     const orders = await prisma.order.findMany({
-      where: { customerId: customer.id },
-      include: {
-        supplier: {
-          include: {
-            user: {
-              select: {
-                name: true,
-                phoneNumber: true,
-              },
-            },
-          },
-        },
+      where: {
+        customerUserId: req.user.userId,
+      },
+      select: {
+        orderCode: true,
+        createdAt: true,
+        totalAmount: true,
+        status: true,
+        paymentStatus: true,
         items: {
-          include: {
-            product: {
-              select: {
-                name: true,
-                category: true,
-                images: true,
-                price: true,
-              },
-            },
+          select: {
+            id: true,
+            quantity: true
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: {
+        createdAt: "desc",
+      },
     });
-    res.json(orders);
+    res.status(200).json(orders);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
