@@ -10,7 +10,7 @@ router.get("/", async (req, res) => {
     const {
       page = 1,
       limit = 10,
-      category,
+      categoryId,
       search,
       minPrice,
       maxPrice,
@@ -21,12 +21,11 @@ router.get("/", async (req, res) => {
 
     const where = {
       isActive: true,
-      ...(category ? { category } : {}),
+      ...(categoryId ? { categoryId } : {}),
       ...(search
         ? {
             OR: [
               { name: { contains: search, mode: "insensitive" } },
-              { category: { contains: search, mode: "insensitive" } },
               { description: { contains: search, mode: "insensitive" } },
             ],
           }
@@ -45,13 +44,20 @@ router.get("/", async (req, res) => {
       sortBy === "price"
         ? { originalMRP: sortOrder === "desc" ? "desc" : "asc" }
         : sortBy === "category"
-        ? { category: sortOrder === "desc" ? "desc" : "asc" }
+        ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
         : { name: sortOrder === "desc" ? "desc" : "asc" };
 
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
         include: {
+          productCategory: {
+            select: {
+              id: true,
+              name: true,
+              image: true,
+            },
+          },
           supplierPrices: {
             include: {
               supplier: {
@@ -104,6 +110,13 @@ router.get("/:productId", async (req, res) => {
     const product = await prisma.product.findUnique({
       where: { id: req.params.productId },
       include: {
+        productCategory: {
+          select: {
+            id: true,
+            name: true,
+            image: true,
+          },
+        },
         supplierPrices: {
           include: {
             supplier: {
@@ -138,12 +151,11 @@ router.get("/:productId", async (req, res) => {
 // Get product categories (Public)
 router.get("/categories/list", async (req, res) => {
   try {
-    const categories = await prisma.product.findMany({
+    const categories = await prisma.productCategory.findMany({
       where: { isActive: true },
-      distinct: ["category"],
-      select: { category: true },
+      orderBy: { name: "asc" },
     });
-    res.json(categories.map((c) => c.category));
+    res.json(categories);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -169,23 +181,38 @@ router.post("/", auth, requireAdmin, async (req, res) => {
   try {
     const {
       name,
-      category,
+      categoryId,
       description,
       originalMRP,
       image,
       youtubeUrl,
       stock,
     } = req.body;
+
+    // Validate category if provided
+    if (categoryId) {
+      const productCategory = await prisma.productCategory.findUnique({
+        where: { id: categoryId },
+      });
+
+      if (!productCategory) {
+        return res.status(400).json({ message: "Product category not found" });
+      }
+    }
+
     const product = await prisma.product.create({
       data: {
         name,
-        category,
+        ...(categoryId && { productCategory: { connect: { id: categoryId } } }),
         description,
         originalMRP: Number(originalMRP),
         image: image || null,
         youtubeUrl: youtubeUrl || null,
         stock: stock !== undefined ? Number(stock) : undefined,
         // createdBy: { connect: { id: req.user.userId } },
+      },
+      include: {
+        productCategory: true,
       },
     });
     res.status(201).json({ message: "Product added successfully", product });
@@ -199,7 +226,7 @@ router.put("/:productId", auth, requireAdmin, async (req, res) => {
   try {
     const {
       name,
-      category,
+      categoryId,
       description,
       originalMRP,
       image,
@@ -207,11 +234,24 @@ router.put("/:productId", auth, requireAdmin, async (req, res) => {
       isActive,
       stock,
     } = req.body;
+
+    // Validate category if provided
+    if (categoryId) {
+      const productCategory = await prisma.productCategory.findUnique({
+        where: { id: categoryId },
+      });
+
+      if (!productCategory) {
+        return res.status(400).json({ message: "Product category not found" });
+      }
+    }
+
     const product = await prisma.product.update({
       where: { id: req.params.productId },
       data: {
         name,
-        category,
+        ...(categoryId && { productCategory: { connect: { id: categoryId } } }),
+        ...(categoryId === null && { productCategory: { disconnect: true } }),
         description,
         originalMRP:
           originalMRP !== undefined ? Number(originalMRP) : undefined,
@@ -219,6 +259,9 @@ router.put("/:productId", auth, requireAdmin, async (req, res) => {
         youtubeUrl,
         isActive,
         stock: stock !== undefined ? Number(stock) : undefined,
+      },
+      include: {
+        productCategory: true,
       },
     });
     res.json({ message: "Product updated successfully", product });

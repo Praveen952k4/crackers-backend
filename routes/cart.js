@@ -125,7 +125,13 @@ router.get("/", auth, requireCustomer, async (req, res) => {
             id: true,
             name: true,
             description: true,
-            category: true,
+            productCategory: {
+              select: {
+                id: true,
+                name: true,
+                image: true,
+              },
+            },
             image: true,
             originalMRP: true,
             isActive: true,
@@ -398,7 +404,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
               orderCode,
               customerUserId: customer.id,
               supplierUserId: supplier.id,
-              customerName: customer.user?.name || "Customer", // Use customer.user.name from the included relation
+              customerName: customer.user?.name || "Customer",
               customerMobile: customer.user?.phoneNumber || "",
               customerWhatsapp: customer.whatsappNumber || "",
               customerEmail: customer.user?.email || "",

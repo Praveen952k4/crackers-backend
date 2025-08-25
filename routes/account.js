@@ -53,36 +53,65 @@ router.put("/me", auth, async (req, res) => {
     // Update base user info and role-specific profile
     const [updatedUser, profileData] = await prisma.$transaction(
       async (prisma) => {
+        // Check if all required fields are present to mark as fully registered
+        let isFullyRegistered = false;
+
+        if (req.user.role === "customer" && profileUpdates.customer) {
+          // Check if customer has all required fields
+          isFullyRegistered = !!(name && email && phoneNumber);
+        } else if (req.user.role === "supplier" && profileUpdates.supplier) {
+          // Check if supplier has all required fields
+          isFullyRegistered = !!(
+            name &&
+            email &&
+            phoneNumber &&
+            profileUpdates.supplier.shopName &&
+            profileUpdates.supplier.shopAddress &&
+            profileUpdates.supplier.activeYears &&
+            profileUpdates.supplier.brandsProvided &&
+            profileUpdates.supplier.brandsProvided.length > 0
+          );
+        } else if (
+          req.user.role === "transporter" &&
+          profileUpdates.transporter
+        ) {
+          // Check if transporter has all required fields
+          isFullyRegistered = !!(
+            name &&
+            email &&
+            phoneNumber &&
+            profileUpdates.transporter.vehicleName &&
+            profileUpdates.transporter.vehicleNumber &&
+            profileUpdates.transporter.driverContactNumber
+          );
+        }
+
         const updatedUser = await prisma.user.update({
           where: { id: req.user.userId },
           data: {
             name,
             email,
             phoneNumber,
-            isFullyRegistered: true,
+            isFullyRegistered,
           },
         });
 
         let profileData = null;
         if (updatedUser.role === "customer" && profileUpdates.customer) {
           profileData = await prisma.customer.update({
-            where: { userId: updatedUser.id },
+            where: { id: updatedUser.id },
             data: {
-              dateOfBirth: profileUpdates.customer.dateOfBirth,
               whatsappNumber: profileUpdates.customer.whatsappNumber,
-              addresses: profileUpdates.customer.addresses,
-              aadhaarNumber: profileUpdates.customer.aadhaarNumber,
-              aadhaarLast4: profileUpdates.customer.aadhaarLast4,
             },
           });
         } else if (updatedUser.role === "supplier" && profileUpdates.supplier) {
           profileData = await prisma.supplier.update({
-            where: { userId: updatedUser.id },
+            where: { id: updatedUser.id },
             data: {
               shopName: profileUpdates.supplier.shopName,
               shopAddress: profileUpdates.supplier.shopAddress,
-              activeYears: profileUpdates.supplier.activeYears,
-              brandsProvided: profileUpdates.supplier.brandsProvided,
+              activeYears: parseInt(profileUpdates.supplier.activeYears) || 0,
+              brandsProvided: profileUpdates.supplier.brandsProvided || [],
             },
           });
         } else if (
@@ -90,7 +119,7 @@ router.put("/me", auth, async (req, res) => {
           profileUpdates.transporter
         ) {
           profileData = await prisma.transporter.update({
-            where: { userId: updatedUser.id },
+            where: { id: updatedUser.id },
             data: {
               vehicleName: profileUpdates.transporter.vehicleName,
               vehicleNumber: profileUpdates.transporter.vehicleNumber,
@@ -118,113 +147,23 @@ router.put("/me", auth, async (req, res) => {
   }
 });
 
-// Customer: Add address
-router.post("/me/addresses", auth, requireCustomer, async (req, res) => {
-  try {
-    const { address } = req.body;
-
-    const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
-      select: { id: true, addresses: true },
-    });
-    if (!customer)
-      return res.status(404).json({ message: "Customer profile not found" });
-
-    const nextAddresses = Array.isArray(customer.addresses)
-      ? [...customer.addresses, address]
-      : [address];
-
-    const updatedCustomer = await prisma.customer.update({
-      where: { userId: req.user.userId },
-      data: { addresses: nextAddresses },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phoneNumber: true,
-            role: true,
-          },
-        },
-      },
-    });
-
-    res.json({
-      message: "Address added successfully",
-      customer: {
-        ...updatedCustomer,
-        user: updatedCustomer.user,
-      },
-    });
-  } catch (err) {
-    res.status(500).json({ message: "Server error", error: err.message });
-  }
-});
-
-// Customer: Remove address
-router.delete("/me/addresses/:idx", auth, requireCustomer, async (req, res) => {
-  try {
-    const idx = parseInt(req.params.idx);
-    const customer = await prisma.customer.findUnique({
-      where: { userId: req.user.userId },
-      select: { id: true, addresses: true },
-    });
-    if (!customer)
-      return res.status(404).json({ message: "Customer profile not found" });
-
-    const addresses = Array.isArray(customer.addresses)
-      ? customer.addresses
-      : [];
-    if (!addresses[idx])
-      return res.status(404).json({ message: "Address not found" });
-
-    addresses.splice(idx, 1);
-    const updatedCustomer = await prisma.customer.update({
-      where: { userId: req.user.userId },
-      data: { addresses },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phoneNumber: true,
-            role: true,
-          },
-        },
-      },
-    });
-
-    res.json({
-      message: "Address removed successfully",
-      customer: {
-        ...updatedCustomer,
-        user: updatedCustomer.user,
-      },
-    });
-  } catch (err) {
-    res.status(500).json({ message: "Server error", error: err.message });
-  }
-});
-
 // Supplier: Update supplier info
 router.put("/me/supplier-info", auth, requireSupplier, async (req, res) => {
   try {
     const { shopName, shopAddress, activeYears, brandsProvided } = req.body;
 
     const supplier = await prisma.supplier.findUnique({
-      where: { userId: req.user.userId },
+      where: { id: req.user.userId },
     });
     if (!supplier)
       return res.status(404).json({ message: "Supplier profile not found" });
 
     const updatedSupplier = await prisma.supplier.update({
-      where: { userId: req.user.userId },
+      where: { id: req.user.userId },
       data: {
         shopName: shopName || supplier.shopName,
         shopAddress: shopAddress || supplier.shopAddress,
-        activeYears: activeYears || supplier.activeYears,
+        activeYears: activeYears ? parseInt(activeYears) : supplier.activeYears,
         brandsProvided: brandsProvided || supplier.brandsProvided,
       },
       include: {
@@ -239,6 +178,39 @@ router.put("/me/supplier-info", auth, requireSupplier, async (req, res) => {
         },
       },
     });
+
+    // Check if all required fields are filled and update isFullyRegistered if needed
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: {
+        name: true,
+        email: true,
+        phoneNumber: true,
+        isFullyRegistered: true,
+      },
+    });
+
+    const isComplete = !!(
+      user.name &&
+      user.email &&
+      user.phoneNumber &&
+      updatedSupplier.shopName &&
+      updatedSupplier.shopAddress &&
+      updatedSupplier.activeYears &&
+      updatedSupplier.brandsProvided?.length > 0
+    );
+
+    if (isComplete && !user.isFullyRegistered) {
+      await prisma.user.update({
+        where: { id: req.user.userId },
+        data: { isFullyRegistered: true },
+      });
+    } else if (!isComplete && user.isFullyRegistered) {
+      await prisma.user.update({
+        where: { id: req.user.userId },
+        data: { isFullyRegistered: false },
+      });
+    }
 
     res.json({
       message: "Supplier info updated successfully",
@@ -259,13 +231,84 @@ router.put(
   requireTransporter,
   async (req, res) => {
     try {
-      const { transporterInfo } = req.body;
-      const user = await prisma.user.update({
+      const {
+        vehicleName,
+        vehicleNumber,
+        driverContactNumber,
+        cleanerContactNumber,
+      } = req.body;
+
+      const transporter = await prisma.transporter.findUnique({
         where: { id: req.user.userId },
-        data: { transporterInfo },
-        select: { id: true, transporterInfo: true },
       });
-      res.json({ message: "Transporter info updated successfully", user });
+
+      if (!transporter) {
+        return res
+          .status(404)
+          .json({ message: "Transporter profile not found" });
+      }
+
+      const updatedTransporter = await prisma.transporter.update({
+        where: { id: req.user.userId },
+        data: {
+          vehicleName: vehicleName || transporter.vehicleName,
+          vehicleNumber: vehicleNumber || transporter.vehicleNumber,
+          driverContactNumber:
+            driverContactNumber || transporter.driverContactNumber,
+          cleanerContactNumber: cleanerContactNumber,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phoneNumber: true,
+              role: true,
+            },
+          },
+        },
+      });
+
+      // Check if all required fields are filled and update isFullyRegistered if needed
+      const user = await prisma.user.findUnique({
+        where: { id: req.user.userId },
+        select: {
+          name: true,
+          email: true,
+          phoneNumber: true,
+          isFullyRegistered: true,
+        },
+      });
+
+      const isComplete = !!(
+        user.name &&
+        user.email &&
+        user.phoneNumber &&
+        updatedTransporter.vehicleName &&
+        updatedTransporter.vehicleNumber &&
+        updatedTransporter.driverContactNumber
+      );
+
+      if (isComplete && !user.isFullyRegistered) {
+        await prisma.user.update({
+          where: { id: req.user.userId },
+          data: { isFullyRegistered: true },
+        });
+      } else if (!isComplete && user.isFullyRegistered) {
+        await prisma.user.update({
+          where: { id: req.user.userId },
+          data: { isFullyRegistered: false },
+        });
+      }
+
+      res.json({
+        message: "Transporter info updated successfully",
+        transporter: {
+          ...updatedTransporter,
+          user: updatedTransporter.user,
+        },
+      });
     } catch (err) {
       res.status(500).json({ message: "Server error", error: err.message });
     }
@@ -295,35 +338,49 @@ router.put("/blacklist/:id", auth, requireAdmin, async (req, res) => {
 // Admin: Get all users
 router.get("/users", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, role, search } = req.query;
+    const { page = 1, limit = 10, role, search, isBlacklisted } = req.query;
     const where = {
       ...(role ? { role } : {}),
+      ...(isBlacklisted !== undefined
+        ? { isBlacklisted: isBlacklisted === "true" }
+        : {}),
       ...(search
         ? {
             OR: [
+              { name: { contains: search, mode: "insensitive" } },
               { email: { contains: search, mode: "insensitive" } },
-              {
-                accountInfo: {
-                  path: ["phone"],
-                  contains: search,
-                  mode: "insensitive",
-                },
-              },
+              { phoneNumber: { contains: search, mode: "insensitive" } },
             ],
           }
         : {}),
     };
+
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where,
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          accountInfo: true,
-          isActive: true,
-          isBlacklisted: true,
-          createdAt: true,
+        include: {
+          customer: {
+            select: {
+              whatsappNumber: true,
+            },
+          },
+          supplier: {
+            select: {
+              shopName: true,
+              shopAddress: true,
+              activeYears: true,
+              brandsProvided: true,
+              rating: true,
+            },
+          },
+          transporter: {
+            select: {
+              vehicleName: true,
+              vehicleNumber: true,
+              driverContactNumber: true,
+              cleanerContactNumber: true,
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
@@ -331,8 +388,20 @@ router.get("/users", auth, requireAdmin, async (req, res) => {
       }),
       prisma.user.count({ where }),
     ]);
+
+    // Format the response to include role-specific profile data
+    const formattedUsers = users.map((user) => {
+      const { customer, supplier, transporter, ...userData } = user;
+      const roleData = user[user.role.toLowerCase()];
+
+      return {
+        ...userData,
+        profileData: roleData || null,
+      };
+    });
+
     res.json({
-      users,
+      users: formattedUsers,
       totalPages: Math.ceil(total / limit),
       currentPage: parseInt(page),
       total,

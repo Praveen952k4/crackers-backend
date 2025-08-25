@@ -86,9 +86,7 @@ model User {
 model Customer {
   id              String    @id
   user            User      @relation(fields: [id], references: [id])
-  dateOfBirth     DateTime?
   whatsappNumber  String?
-  addresses       Json[]    // Array of delivery addresses
   cart            Cart[]    // One-to-many relation with cart items
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -175,7 +173,8 @@ model OtpCode {
 model Product {
   id           String    @id @default(uuid())
   name         String
-  category     String
+  categoryId   String?
+  productCategory ProductCategory? @relation(fields: [categoryId], references: [id])
   description  String?
   originalMRP  Float
   isActive     Boolean   @default(true)
@@ -189,6 +188,18 @@ model Product {
   supplierPrices SupplierPrice[]
   orderItems     OrderItem[]
   cartItems      Cart[]
+}
+
+model ProductCategory {
+  id          String    @id @default(uuid())
+  name        String
+  image       String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  // Relations
+  products    Product[]
 }
 
 model SupplierPrice {
