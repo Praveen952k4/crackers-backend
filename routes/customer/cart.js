@@ -6,8 +6,8 @@ const router = express.Router();
 
 // Helper function to get or create a cart for a customer
 async function getOrCreateCart(customerId) {
-  let cart = await prisma.cart.findUnique({
-    where: { customerId },
+  let cart = await prisma.cart.findFirst({
+    where: { customerId: customerId },
     include: { items: true },
   });
 
@@ -175,7 +175,7 @@ router.get("/", auth, requireCustomer, async (req, res) => {
       return res.status(404).json({ message: "Customer profile not found" });
 
     // Get or create cart with items
-    let cart = await prisma.cart.findUnique({
+    let cart = await prisma.cart.findFirst({
       where: { customerId: customer.id },
       include: {
         items: {
@@ -343,7 +343,7 @@ router.post("/select-supplier", auth, requireCustomer, async (req, res) => {
       return res.status(404).json({ message: "Supplier not found" });
 
     // Get cart with items
-    const cart = await prisma.cart.findUnique({
+    const cart = await prisma.cart.findFirst({
       where: { customerId: customer.id },
       include: { items: true },
     });
@@ -528,7 +528,7 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
       return res.status(400).json({ message: "Invalid or expired coupon" });
 
     // Get cart
-    const cart = await prisma.cart.findUnique({
+    const cart = await prisma.cart.findFirst({
       where: { customerId: customer.id },
       include: { items: true },
     });
@@ -600,7 +600,7 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
       return res.status(404).json({ message: "Customer profile not found" });
 
     // Get cart
-    const cart = await prisma.cart.findUnique({
+    const cart = await prisma.cart.findFirst({
       where: { customerId: customer.id },
     });
 
