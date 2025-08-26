@@ -1,253 +1,98 @@
 const express = require("express");
-const { auth, requireCustomer } = require("../middleware/auth");
-const { prisma } = require("../lib/prisma");
+const { auth, requireCustomer } = require("../../middleware/auth");
+const { prisma } = require("../../lib/prisma");
 
 const router = express.Router();
 
-// Add item to cart
-router.post("/add", auth, requireCustomer, async (req, res) => {
-  try {
-    const { productId, quantity } = req.body;
-    if (!productId || !quantity || quantity <= 0) {
-      return res.status(400).json({ message: "Invalid productId or quantity" });
-    }
-
-    // Get customer profile
-    if (!req.user || !req.user.userId) {
-      return res.status(400).json({ message: "User ID not found in request" });
-    }
-
-    const customer = await prisma.customer.findUnique({
-      where: { id: req.user.userId },
-    });
-    if (!customer)
-      return res.status(404).json({ message: "Customer profile not found" });
-
-    // Validate product exists
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-    });
-    if (!product) return res.status(400).json({ message: "Product not found" });
-
-    const existing = await prisma.cart.findFirst({
-      where: { customerId: customer.id, productId },
-    });
-
-    if (existing) {
-      await prisma.cart.update({
-        where: { id: existing.id },
-        data: { quantity: quantity },
-      });
-    } else {
-      await prisma.cart.create({
-        data: {
-          customerId: customer.id,
-          productId,
-          quantity,
-        },
-      });
-    }
-
-    res.json({ message: "Item added to cart" });
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Remove item from cart
-router.delete(
-  "/remove/:cartItemId",
-  auth,
-  requireCustomer,
-  async (req, res) => {
-    try {
-      const { cartItemId } = req.params;
-
-      // Get customer profile
-      if (!req.user || !req.user.userId) {
-        return res
-          .status(400)
-          .json({ message: "User ID not found in request" });
-      }
-
-      const customer = await prisma.customer.findUnique({
-        where: { id: req.user.userId },
-      });
-
-      if (!customer)
-        return res.status(404).json({ message: "Customer profile not found" });
-
-      // Validate cart item exists and belongs to customer
-      const cartItem = await prisma.cart.findFirst({
-        where: {
-          productId: cartItemId,
-          customerId: customer.id,
-        },
-      });
-
-      if (!cartItem)
-        return res.status(404).json({ message: "Cart item not found" });
-
-      // Delete cart item
-      await prisma.cart.delete({
-        where: { id: cartItem.id },
-      });
-
-      res.json({ message: "Item removed from cart" });
-    } catch (error) {
-      res.status(500).json({ message: "Server error", error: error.message });
-    }
-  }
-);
-
-// Get cart items
+// Get customer orders
 router.get("/", auth, requireCustomer, async (req, res) => {
   try {
-    if (!req.user || !req.user.userId) {
-      return res.status(400).json({ message: "User ID not found in request" });
-    }
-
     const customer = await prisma.customer.findUnique({
       where: { id: req.user.userId },
     });
     if (!customer)
       return res.status(404).json({ message: "Customer profile not found" });
 
-    // Get cart items
-    const cartItems = await prisma.cart.findMany({
-      where: { customerId: customer.id },
+    const orders = await prisma.order.findMany({
+      where: {
+        customerUserId: req.user.userId,
+      },
       select: {
         id: true,
-        quantity: true,
+        orderCode: true,
         createdAt: true,
-        product: {
+        totalAmount: true,
+        status: true,
+        paymentStatus: true,
+        items: {
           select: {
             id: true,
-            name: true,
-            description: true,
-            productCategory: {
+            quantity: true,
+            price: true,
+            product: {
               select: {
                 id: true,
                 name: true,
                 image: true,
-              },
-            },
-            image: true,
-            originalMRP: true,
-            isActive: true,
-            youtubeUrl: true,
-            stock: true,
-            supplierPrices: {
-              select: {
-                price: true,
-                isAvailable: true,
-                supplier: {
+                productCategory: {
                   select: {
-                    shopName: true,
-                    activeYears: true,
-                    brandsProvided: true,
+                    id: true,
+                    name: true,
                   },
                 },
               },
             },
           },
         },
-      },
-      orderBy: { createdAt: "asc" },
-    });
-
-    // Get available dropoff points
-    const dropoffPoints = await prisma.dropoffPoint.findMany({
-      where: {
-        isActive: true,
-        status: "active",
-      },
-      select: {
-        id: true,
-        name: true,
-        address: true,
-        landmark: true,
-        city: true,
-        state: true,
-        pincode: true,
-        contactNumber: true,
-        transporters: {
-          where: {
-            isActive: true,
-          },
-          select: {
-            transporterId: true,
-          },
-        },
+        supplierUserId: true,
+        dropoffPoint: true,
       },
       orderBy: {
-        name: "asc",
+        createdAt: "desc",
       },
     });
-
-    // Check if there are available dropoff points
-    if (dropoffPoints.length === 0) {
-      return res.status(400).json({
-        message:
-          "No active dropoff points available for delivery. Please try again later.",
-        cartItems,
-      });
-    }
-
-    res.json({
-      cartItems,
-      dropoffPoints,
-    });
+    res.status(200).json(orders);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
 
-// Get available dropoff points
-router.get("/dropoff-points", auth, requireCustomer, async (req, res) => {
+// Get order details
+router.get("/:orderId", auth, requireCustomer, async (req, res) => {
   try {
-    const { city, pincode } = req.query;
-
-    const where = {
-      isActive: true,
-      status: "active",
-      ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
-      ...(pincode
-        ? { pincode: { contains: pincode, mode: "insensitive" } }
-        : {}),
-    };
-
-    const dropoffPoints = await prisma.dropoffPoint.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        address: true,
-        landmark: true,
-        city: true,
-        state: true,
-        pincode: true,
-        contactNumber: true,
-        transporters: {
-          where: {
-            isActive: true,
-          },
-          select: {
-            transporterId: true,
+    const order = await prisma.order.findUnique({
+      where: {
+        id: req.params.orderId,
+        customerUserId: req.user.userId,
+      },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                image: true,
+                productCategory: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                originalMRP: true,
+              },
+            },
+            supplier: true,
           },
         },
-      },
-      orderBy: {
-        name: "asc",
+        dropoffPoint: true,
       },
     });
 
-    res.json({
-      dropoffPoints,
-      count: dropoffPoints.length,
-      message:
-        "Select a dropoff point for your delivery. All orders must be delivered to a dropoff point.",
-    });
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    res.json(order);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -306,8 +151,6 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
     }
 
     // Get customer profile with associated user data
-    console.log("User data:", JSON.stringify(req.user)); // Debug user data with full object stringified
-
     if (!req.user || !req.user.userId) {
       return res.status(400).json({ message: "User ID not found in request" });
     }
@@ -448,6 +291,121 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
     });
 
     res.json({ message: "Order placed successfully", order });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Compare vendors for products
+router.post("/compare-vendors", auth, requireCustomer, async (req, res) => {
+  try {
+    // Get customer's cart items
+    const customer = await prisma.customer.findUnique({
+      where: { id: req.user.userId },
+    });
+    if (!customer) {
+      return res.status(404).json({ message: "Customer profile not found" });
+    }
+
+    // Get products from cart
+    const cartItems = await prisma.cart.findMany({
+      where: { customerId: customer.id },
+      select: { productId: true },
+    });
+
+    if (cartItems.length === 0) {
+      return res.status(400).json({ message: "Cart is empty" });
+    }
+
+    const productIds = cartItems.map((item) => item.productId);
+    const products = await prisma.product.findMany({
+      where: { id: { in: productIds }, isActive: true },
+      include: {
+        supplierPrices: {
+          include: {
+            supplier: {
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    phoneNumber: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        productCategory: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    const comparisonData = await Promise.all(
+      products.map(async (product) => {
+        const suppliers = await prisma.supplier.findMany({
+          where: {
+            supplierPrices: {
+              some: {
+                productId: product.id,
+                isAvailable: true,
+              },
+            },
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                phoneNumber: true,
+              },
+            },
+            supplierPrices: {
+              where: {
+                productId: product.id,
+                isAvailable: true,
+              },
+            },
+          },
+        });
+
+        return {
+          product: {
+            id: product.id,
+            name: product.name,
+            category: product.productCategory?.name,
+            price: {
+              mrp: product.originalMRP,
+              min:
+                product.supplierPrices.length > 0
+                  ? Math.min(...product.supplierPrices.map((sp) => sp.price))
+                  : product.originalMRP,
+              max:
+                product.supplierPrices.length > 0
+                  ? Math.max(...product.supplierPrices.map((sp) => sp.price))
+                  : product.originalMRP,
+            },
+          },
+          vendors: suppliers
+            .map((supplier) => ({
+              supplierId: supplier.id,
+              supplierName: supplier.user.name,
+              shopName: supplier.shopName,
+              activeYears: supplier.activeYears,
+              brandsProvided: supplier.brandsProvided,
+              rating: supplier.rating || null,
+              price: supplier.supplierPrices[0].price,
+              contactNumber: supplier.user.phoneNumber,
+            }))
+            .sort((a, b) => a.price - b.price),
+        };
+      })
+    );
+
+    res.json(comparisonData);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }

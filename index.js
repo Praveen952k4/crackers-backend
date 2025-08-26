@@ -9,12 +9,11 @@ const { prisma } = require("./lib/prisma");
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
 const accountRoutes = require("./routes/account");
-const orderRoutes = require("./routes/orders");
-const adminRoutes = require("./routes/admin");
 const supplierRoutes = require("./routes/supplier");
 const transporterRoutes = require("./routes/transporter");
 const contactRoutes = require("./routes/contact");
-const cartRoutes = require("./routes/cart");
+const adminRoutes = require("./routes/admin");
+const customerRoutes = require("./routes/customer");
 
 const app = express();
 
@@ -69,12 +68,11 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/account", accountRoutes);
-app.use("/api/orders", orderRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/supplier", supplierRoutes);
 app.use("/api/transporter", transporterRoutes);
 app.use("/api/contact", contactRoutes);
-app.use("/api/cart", cartRoutes);
+app.use("/api/customer", customerRoutes);
 // Health check endpoint
 app.get("/health", (req, res) => {
   res.json({
@@ -95,13 +93,18 @@ app.get("/", (req, res) => {
     endpoints: {
       auth: "/api/auth",
       products: "/api/products",
-      orders: "/api/orders",
+      customer: {
+        main: "/api/customer",
+        cart: "/api/customer/cart",
+        orders: "/api/customer/orders",
+        dropoffPoints: "/api/customer/dropoff-points",
+        account: "/api/customer/account",
+      },
       admin: "/api/admin",
       supplier: "/api/supplier",
       transporter: "/api/transporter",
       contact: "/api/contact",
       account: "/api/account",
-      cart: "/api/cart",
       health: "/health",
     },
     documentation: "Check the README.md file for detailed API documentation",
@@ -127,7 +130,11 @@ app.use("*", (req, res) => {
     availableEndpoints: [
       "/api/auth",
       "/api/products",
-      "/api/orders",
+      "/api/customer/cart",
+      "/api/customer",
+      "/api/customer/orders",
+      "/api/customer/dropoff-points",
+      "/api/customer/account",
       "/api/admin",
       "/api/supplier",
       "/api/transporter",
