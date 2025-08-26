@@ -80,7 +80,7 @@ router.delete(
       // Validate cart item exists and belongs to customer
       const cartItem = await prisma.cart.findFirst({
         where: {
-          id: cartItemId,
+          productId: cartItemId,
           customerId: customer.id,
         },
       });
