@@ -78,6 +78,7 @@ model User {
   deliveriesAssigned Delivery[]   @relation("DeliveryAssignedTransporter")
   contactsReplied  Contact[]      @relation("ContactRepliedBy")
   couponsCreated   Coupon[]      @relation("CouponCreatedBy")
+  selectedForCarts Cart[]        @relation("CartSelectedSupplier")
   otpCodes         OtpCode[]
 }
 
@@ -87,7 +88,7 @@ model Customer {
   id              String    @id
   user            User      @relation(fields: [id], references: [id])
   whatsappNumber  String?
-  cart            Cart[]    // One-to-many relation with cart items
+  cart            Cart?     // One-to-one relation with cart
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }
@@ -139,6 +140,7 @@ model DropoffPoint {
   orders            Order[]
   deliveries        Delivery[]
   transporters      TransporterDropoffPoint[]
+  carts             Cart[]
 }
 
 model TransporterDropoffPoint {
@@ -187,7 +189,7 @@ model Product {
   // Relations
   supplierPrices SupplierPrice[]
   orderItems     OrderItem[]
-  cartItems      Cart[]
+  cartItems      CartItem[]
 }
 
 model ProductCategory {
@@ -323,14 +325,34 @@ model Contact {
 
 
 model Cart {
+  id                String      @id @default(uuid())
+  customerId        String      @unique
+  customer          Customer    @relation(fields: [customerId], references: [id])
+  selectedSupplierId String?
+  selectedSupplier  User?       @relation("CartSelectedSupplier", fields: [selectedSupplierId], references: [id])
+  dropoffPointId    String?
+  dropoffPoint      DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
+  couponCode        String?
+  subtotal          Float?      // Calculated based on items
+  discount          Float?      @default(0)
+  totalAmount       Float?      // Final amount after discount
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relations
+  items             CartItem[]
+}
+
+model CartItem {
   id          String   @id @default(uuid())
-  customerId  String
-  customer    Customer @relation(fields: [customerId], references: [id])
+  cartId      String
+  cart        Cart     @relation(fields: [cartId], references: [id])
   productId   String
   product     Product  @relation(fields: [productId], references: [id])
   quantity    Int      @default(1)
+  price       Float?   // Cached price when supplier is selected
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@unique([customerId, productId])
+  @@unique([cartId, productId])
 }
