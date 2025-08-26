@@ -628,21 +628,7 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
 // Create order from cart
 router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
-    const {
-      customerName,
-      customerMobile,
-      customerWhatsapp,
-      customerEmail,
-      deliveryAddress,
-      notes,
-    } = req.body;
-
-    // Validate required fields
-    if (!customerName || !customerMobile) {
-      return res.status(400).json({
-        message: "Customer name and mobile are required",
-      });
-    }
+    const { notes } = req.body;
 
     // Get customer profile
     if (!req.user || !req.user.userId) {
@@ -668,7 +654,11 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
             product: true,
           },
         },
-        selectedSupplier: true,
+        selectedSupplier: {
+          include: {
+            supplier: true,
+          },
+        },
         dropoffPoint: true,
       },
     });
@@ -677,13 +667,23 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       return res.status(400).json({ message: "Cart is empty" });
 
     // Validate cart is ready for checkout
-    if (!cart.selectedSupplierId)
+    if (
+      !cart.selectedSupplierId ||
+      !cart.selectedSupplier ||
+      !cart.selectedSupplier.supplier
+    )
       return res
         .status(400)
-        .json({ message: "Please select a supplier first" });
+        .json({ message: "Please select a valid supplier first" });
 
     if (!cart.subtotal || !cart.totalAmount)
       return res.status(400).json({ message: "Cart total not calculated" });
+
+    // Validate dropoff point is selected
+    if (!cart.dropoffPointId)
+      return res
+        .status(400)
+        .json({ message: "Please select a dropoff point for delivery" });
 
     // Generate order code
     const orderCode =
@@ -697,11 +697,11 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         orderCode,
         customerUserId: customer.user.id,
         supplierUserId: cart.selectedSupplierId,
-        customerName: customerName || customer.user.name,
-        customerMobile: customerMobile,
-        customerWhatsapp: customerWhatsapp || customer.whatsappNumber,
-        customerEmail: customerEmail || customer.user.email,
-        deliveryAddress: deliveryAddress,
+        customerName: customer.user.name,
+        customerMobile: customer.user.phoneNumber,
+        customerWhatsapp: customer.whatsappNumber,
+        customerEmail: customer.user.email,
+        deliveryAddress: `Dropoff Point: ${cart.dropoffPoint.name}`,
         dropoffPointId: cart.dropoffPointId,
         subtotal: cart.subtotal,
         discount: cart.discount || 0,
@@ -712,7 +712,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         items: {
           create: cart.items.map((item) => ({
             productId: item.productId,
-            supplierId: cart.selectedSupplier.supplier.id,
+            supplierId: cart.selectedSupplier?.supplier?.id,
             quantity: item.quantity,
             price: item.price,
           })),
