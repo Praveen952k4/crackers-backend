@@ -9,6 +9,7 @@ const { prisma } = require("./lib/prisma");
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
 const accountRoutes = require("./routes/account");
+// Import supplier routes from the index file
 const supplierRoutes = require("./routes/supplier");
 const transporterRoutes = require("./routes/transporter");
 const contactRoutes = require("./routes/contact");
@@ -69,6 +70,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/account", accountRoutes);
 app.use("/api/admin", adminRoutes);
+// Mount supplier routes using the index file
 app.use("/api/supplier", supplierRoutes);
 app.use("/api/transporter", transporterRoutes);
 app.use("/api/contact", contactRoutes);
@@ -101,7 +103,12 @@ app.get("/", (req, res) => {
         account: "/api/customer/account",
       },
       admin: "/api/admin",
-      supplier: "/api/supplier",
+      supplier: {
+        profile: "/api/supplier/profile",
+        products: "/api/supplier/products",
+        orders: "/api/supplier/orders",
+        dashboard: "/api/supplier/dashboard",
+      },
       transporter: "/api/transporter",
       contact: "/api/contact",
       account: "/api/account",
