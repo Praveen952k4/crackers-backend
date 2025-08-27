@@ -1,8 +1,50 @@
 const express = require("express");
-const { auth, requireAdmin, requireSupplier } = require("../middleware/auth");
 const { prisma } = require("../lib/prisma");
 
 const router = express.Router();
+
+// Helper function to convert relative image paths to absolute URLs
+function addImageUrls(data, req) {
+  const baseUrl = `${req.protocol}://${req.get("host")}`;
+
+  // Handle single product
+  if (!Array.isArray(data)) {
+    if (data.image && !data.image.startsWith("http")) {
+      data.image = `${baseUrl}${data.image.startsWith("/") ? "" : "/"}${
+        data.image
+      }`;
+    }
+    if (
+      data.productCategory &&
+      data.productCategory.image &&
+      !data.productCategory.image.startsWith("http")
+    ) {
+      data.productCategory.image = `${baseUrl}${
+        data.productCategory.image.startsWith("/") ? "" : "/"
+      }${data.productCategory.image}`;
+    }
+    return data;
+  }
+
+  // Handle array of products
+  return data.map((item) => {
+    if (item.image && !item.image.startsWith("http")) {
+      item.image = `${baseUrl}${item.image.startsWith("/") ? "" : "/"}${
+        item.image
+      }`;
+    }
+    if (
+      item.productCategory &&
+      item.productCategory.image &&
+      !item.productCategory.image.startsWith("http")
+    ) {
+      item.productCategory.image = `${baseUrl}${
+        item.productCategory.image.startsWith("/") ? "" : "/"
+      }${item.productCategory.image}`;
+    }
+    return item;
+  });
+}
 
 // Get all products (Public)
 router.get("/", async (req, res) => {
@@ -14,7 +56,6 @@ router.get("/", async (req, res) => {
       search,
       minPrice,
       maxPrice,
-      brand,
       sortBy = "name",
       sortOrder = "asc",
     } = req.query;
@@ -47,6 +88,7 @@ router.get("/", async (req, res) => {
         ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
         : { name: sortOrder === "desc" ? "desc" : "asc" };
 
+    // Fetch products without supplierPrices
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
@@ -58,24 +100,6 @@ router.get("/", async (req, res) => {
               image: true,
             },
           },
-          supplierPrices: {
-            include: {
-              supplier: {
-                select: {
-                  shopName: true,
-                  activeYears: true,
-                  brandsProvided: true,
-                  user: {
-                    select: {
-                      name: true,
-                      email: true,
-                      phoneNumber: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
         },
         orderBy,
         take: Number(limit),
@@ -84,21 +108,47 @@ router.get("/", async (req, res) => {
       prisma.product.count({ where }),
     ]);
 
-    // Optional brand filter via supplierPrices.brandsProvided
-    const filtered = brand
-      ? products.filter((p) =>
-          p.supplierPrices?.some((sp) =>
-            (sp.brandsProvided || []).includes(brand)
-          )
-        )
-      : products;
+    // Add image URLs
+    const productsWithImageUrls = addImageUrls(products, req);
 
     res.json({
-      products: filtered,
+      products: productsWithImageUrls,
       totalPages: Math.ceil(total / limit),
       currentPage: parseInt(page),
       total,
     });
+
+    res.json({
+      products: productsWithImageUrls,
+      totalPages: Math.ceil(total / limit),
+      currentPage: parseInt(page),
+      total,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Get product categories (Public)
+router.get("/categories/list", async (req, res) => {
+  try {
+    const categories = await prisma.productCategory.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+    });
+
+    // Add image URLs
+    const categoriesWithImageUrls = categories.map((category) => {
+      if (category.image && !category.image.startsWith("http")) {
+        const baseUrl = `${req.protocol}://${req.get("host")}`;
+        category.image = `${baseUrl}${
+          category.image.startsWith("/") ? "" : "/"
+        }${category.image}`;
+      }
+      return category;
+    });
+
+    res.json(categoriesWithImageUrls);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -117,24 +167,6 @@ router.get("/:productId", async (req, res) => {
             image: true,
           },
         },
-        supplierPrices: {
-          include: {
-            supplier: {
-              select: {
-                shopName: true,
-                activeYears: true,
-                brandsProvided: true,
-                user: {
-                  select: {
-                    name: true,
-                    email: true,
-                    phoneNumber: true,
-                  },
-                },
-              },
-            },
-          },
-        },
       },
     });
 
@@ -142,277 +174,13 @@ router.get("/:productId", async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    res.json(product);
+    // Add image URLs
+    const productWithImageUrls = addImageUrls(product, req);
+
+    res.json(productWithImageUrls);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
-
-// Get product categories (Public)
-router.get("/categories/list", async (req, res) => {
-  try {
-    const categories = await prisma.productCategory.findMany({
-      where: { isActive: true },
-      orderBy: { name: "asc" },
-    });
-    res.json(categories);
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Get brands list (Public)
-router.get("/brands/list", async (req, res) => {
-  try {
-    const rows = await prisma.supplierPrice.findMany({
-      where: { isAvailable: true },
-      select: { brandsProvided: true },
-    });
-    const set = new Set();
-    rows.forEach((r) => (r.brandsProvided || []).forEach((b) => set.add(b)));
-    res.json(Array.from(set).sort());
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Add product (Admin)
-router.post("/", auth, requireAdmin, async (req, res) => {
-  try {
-    const {
-      name,
-      categoryId,
-      description,
-      originalMRP,
-      image,
-      youtubeUrl,
-      stock,
-    } = req.body;
-
-    // Validate category if provided
-    if (categoryId) {
-      const productCategory = await prisma.productCategory.findUnique({
-        where: { id: categoryId },
-      });
-
-      if (!productCategory) {
-        return res.status(400).json({ message: "Product category not found" });
-      }
-    }
-
-    const product = await prisma.product.create({
-      data: {
-        name,
-        ...(categoryId && { productCategory: { connect: { id: categoryId } } }),
-        description,
-        originalMRP: Number(originalMRP),
-        image: image || null,
-        youtubeUrl: youtubeUrl || null,
-        stock: stock !== undefined ? Number(stock) : undefined,
-        // createdBy: { connect: { id: req.user.userId } },
-      },
-      include: {
-        productCategory: true,
-      },
-    });
-    res.status(201).json({ message: "Product added successfully", product });
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Update product (Admin)
-router.put("/:productId", auth, requireAdmin, async (req, res) => {
-  try {
-    const {
-      name,
-      categoryId,
-      description,
-      originalMRP,
-      image,
-      youtubeUrl,
-      isActive,
-      stock,
-    } = req.body;
-
-    // Validate category if provided
-    if (categoryId) {
-      const productCategory = await prisma.productCategory.findUnique({
-        where: { id: categoryId },
-      });
-
-      if (!productCategory) {
-        return res.status(400).json({ message: "Product category not found" });
-      }
-    }
-
-    const product = await prisma.product.update({
-      where: { id: req.params.productId },
-      data: {
-        name,
-        ...(categoryId && { productCategory: { connect: { id: categoryId } } }),
-        ...(categoryId === null && { productCategory: { disconnect: true } }),
-        description,
-        originalMRP:
-          originalMRP !== undefined ? Number(originalMRP) : undefined,
-        image,
-        youtubeUrl,
-        isActive,
-        stock: stock !== undefined ? Number(stock) : undefined,
-      },
-      include: {
-        productCategory: true,
-      },
-    });
-    res.json({ message: "Product updated successfully", product });
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Delete product (Admin)
-router.delete("/:productId", auth, requireAdmin, async (req, res) => {
-  try {
-    await prisma.supplierPrice.deleteMany({
-      where: { productId: req.params.productId },
-    });
-    const product = await prisma.product.delete({
-      where: { id: req.params.productId },
-    });
-    if (!product) return res.status(404).json({ message: "Product not found" });
-    res.json({ message: "Product deleted successfully" });
-  } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Add supplier price to product (Supplier)
-router.post(
-  "/:productId/supplier-price",
-  auth,
-  requireSupplier,
-  async (req, res) => {
-    try {
-      const { price, isAvailable = true } = req.body;
-      const product = await prisma.product.findUnique({
-        where: { id: req.params.productId },
-      });
-      if (!product)
-        return res.status(404).json({ message: "Product not found" });
-
-      const supplier = await prisma.supplier.findUnique({
-        where: { userId: req.user.userId },
-      });
-      if (!supplier) {
-        return res.status(404).json({ message: "Supplier profile not found" });
-      }
-
-      try {
-        await prisma.supplierPrice.create({
-          data: {
-            product: { connect: { id: product.id } },
-            supplier: { connect: { id: supplier.id } },
-            price: Number(price),
-            isAvailable: Boolean(isAvailable),
-          },
-        });
-      } catch (e) {
-        return res
-          .status(400)
-          .json({ message: "Price already exists for this product" });
-      }
-
-      const updated = await prisma.product.findUnique({
-        where: { id: product.id },
-        include: { supplierPrices: true },
-      });
-      res.json({
-        message: "Supplier price added successfully",
-        product: updated,
-      });
-    } catch (error) {
-      res.status(500).json({ message: "Server error", error: error.message });
-    }
-  }
-);
-
-// Update supplier price (Supplier)
-router.put(
-  "/:productId/supplier-price",
-  auth,
-  requireSupplier,
-  async (req, res) => {
-    try {
-      const { price, isAvailable } = req.body;
-      const supplier = await prisma.supplier.findUnique({
-        where: { userId: req.user.userId },
-      });
-      if (!supplier) {
-        return res.status(404).json({ message: "Supplier profile not found" });
-      }
-
-      const existing = await prisma.supplierPrice.findFirst({
-        where: {
-          productId: req.params.productId,
-          supplierId: supplier.id,
-        },
-      });
-      if (!existing) {
-        return res.status(404).json({ message: "Supplier price not found" });
-      }
-
-      await prisma.supplierPrice.update({
-        where: { id: existing.id },
-        data: {
-          price: price !== undefined ? Number(price) : undefined,
-          isAvailable:
-            typeof isAvailable === "boolean" ? isAvailable : undefined,
-        },
-      });
-
-      const product = await prisma.product.findUnique({
-        where: { id: req.params.productId },
-        include: { supplierPrices: true },
-      });
-      res.json({ message: "Supplier price updated successfully", product });
-    } catch (error) {
-      res.status(500).json({ message: "Server error", error: error.message });
-    }
-  }
-);
-
-// Remove supplier price (Supplier)
-router.delete(
-  "/:productId/supplier-price",
-  auth,
-  requireSupplier,
-  async (req, res) => {
-    try {
-      const supplier = await prisma.supplier.findUnique({
-        where: { userId: req.user.userId },
-      });
-      if (!supplier) {
-        return res.status(404).json({ message: "Supplier profile not found" });
-      }
-
-      const existing = await prisma.supplierPrice.findFirst({
-        where: {
-          productId: req.params.productId,
-          supplierId: supplier.id,
-        },
-      });
-      if (!existing) {
-        return res.status(404).json({ message: "Supplier price not found" });
-      }
-
-      await prisma.supplierPrice.delete({
-        where: { id: existing.id },
-      });
-      res.json({ message: "Supplier price removed successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Server error", error: error.message });
-    }
-  }
-);
 
 module.exports = router;
