@@ -296,7 +296,6 @@ router.get("/", auth, requireCustomer, async (req, res) => {
         },
       });
     }
-
     res.json({ cart });
   } catch (error) {
     console.error("Error fetching cart:", error);
