@@ -95,71 +95,68 @@ router.post("/add", auth, requireCustomer, async (req, res) => {
 });
 
 // Remove item from cart
-router.delete(
-  "/remove/:cartItemId",
-  auth,
-  requireCustomer,
-  async (req, res) => {
-    try {
-      const { cartItemId } = req.params;
+router.delete("/remove/:cartItemId", auth, requireCustomer, async (req, res) => {
+  try {
+    const { cartItemId } = req.params;
+    console.log(cartItemId);
 
-      // Get customer profile
-      if (!req.user || !req.user.userId) {
-        return res
-          .status(400)
-          .json({ message: "User ID not found in request" });
-      }
+    // Get customer profile
+    if (!req.user || !req.user.userId) {
+      return res
+        .status(400)
+        .json({ message: "User ID not found in request" });
+    }
 
-      const customer = await prisma.customer.findUnique({
-        where: { id: req.user.userId },
-      });
+    const customer = await prisma.customer.findUnique({
+      where: { id: req.user.userId },
+    });
 
-      if (!customer)
-        return res.status(404).json({ message: "Customer profile not found" });
+    if (!customer)
+      return res.status(404).json({ message: "Customer profile not found" });
 
-      // Get cart
-      const cart = await prisma.cart.findUnique({
-        where: { customerId: customer.id },
-        include: { items: true },
-      });
+    // Get cart
+    const cart = await prisma.cart.findUnique({
+      where: { customerId: customer.id },
+      include: { items: true },
+    });
 
-      if (!cart) return res.status(404).json({ message: "Cart not found" });
+    if (!cart) return res.status(404).json({ message: "Cart not found" });
 
-      // Find cart item
-      const cartItem = await prisma.cartItem.findFirst({
-        where: {
-          id: cartItemId,
-          cartId: cart.id,
+    // Find cart item
+    const cartItem = await prisma.cartItem.findFirst({
+      where: {
+        productId: cartItemId,
+        cartId: cart.id,
+      },
+    });
+
+    if (!cartItem)
+      return res.status(404).json({ message: "Cart item not found" });
+
+    // Delete cart item
+    await prisma.cartItem.delete({
+      where: { id: cartItem.id },
+    });
+
+    // Reset any supplier selection and price calculations when cart changes
+    if (cart.selectedSupplierId) {
+      await prisma.cart.update({
+        where: { id: cart.id },
+        data: {
+          selectedSupplierId: null,
+          subtotal: null,
+          totalAmount: null,
+          // Keep the coupon code and dropoff point
         },
       });
-
-      if (!cartItem)
-        return res.status(404).json({ message: "Cart item not found" });
-
-      // Delete cart item
-      await prisma.cartItem.delete({
-        where: { id: cartItem.id },
-      });
-
-      // Reset any supplier selection and price calculations when cart changes
-      if (cart.selectedSupplierId) {
-        await prisma.cart.update({
-          where: { id: cart.id },
-          data: {
-            selectedSupplierId: null,
-            subtotal: null,
-            totalAmount: null,
-            // Keep the coupon code and dropoff point
-          },
-        });
-      }
-
-      res.json({ message: "Item removed from cart" });
-    } catch (error) {
-      res.status(500).json({ message: "Server error", error: error.message });
     }
+
+    res.json({ message: "Item removed from cart" });
+  } 
+  catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
   }
-);
+});
 
 // Get cart with items
 router.get("/", auth, requireCustomer, async (req, res) => {
@@ -628,7 +625,7 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
 // Create order from cart
 router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
-    const { notes } = req.body;
+    const { notes, customerName, customerWhatsapp } = req.body;
 
     // Get customer profile
     if (!req.user || !req.user.userId) {
@@ -697,9 +694,9 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         orderCode,
         customerUserId: customer.user.id,
         supplierUserId: cart.selectedSupplierId,
-        customerName: customer.user.name,
+        customerName: customerName || customer.user.name,
         customerMobile: customer.user.phoneNumber,
-        customerWhatsapp: customer.whatsappNumber,
+        customerWhatsapp: customerWhatsapp || customer.whatsappNumber,
         customerEmail: customer.user.email,
         deliveryAddress: `Dropoff Point: ${cart.dropoffPoint.name}`,
         dropoffPointId: cart.dropoffPointId,
