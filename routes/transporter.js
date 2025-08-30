@@ -60,7 +60,7 @@ router.put("/profile", auth, requireTransporter, async (req, res) => {
       }),
       // Update transporter specific info
       prisma.transporter.update({
-        where: { userId: req.user.userId },
+        where: { id: req.user.userId },
         data: {
           vehicleName,
           vehicleNumber,
@@ -90,14 +90,26 @@ router.get("/deliveries", auth, requireTransporter, async (req, res) => {
     const { page = 1, limit = 10, status } = req.query;
 
     const where = {
-      assignedTransporterUserId: req.user.userId,
+      transporterUserId: req.user.userId,
       ...(status ? { status } : {}),
     };
     const [deliveries, total] = await Promise.all([
       prisma.delivery.findMany({
         where,
         include: {
-          order: { select: { orderCode: true, customerDetails: true } },
+          order: {
+            select: {
+              id: true,
+              orderCode: true,
+              customerName: true,
+              customerMobile: true,
+              customerEmail: true,
+              paymentMode: true,
+              paymentStatus: true,
+              totalAmount: true,
+            },
+          },
+          dropoffPoint: true,
         },
         orderBy: { createdAt: "desc" },
         take: Number(limit),
@@ -127,10 +139,23 @@ router.get(
       const delivery = await prisma.delivery.findFirst({
         where: {
           id: req.params.deliveryId,
-          assignedTransporterUserId: req.user.userId,
+          transporterUserId: req.user.userId,
         },
         include: {
-          order: { select: { orderCode: true, customerDetails: true } },
+          order: {
+            select: {
+              id: true,
+              orderCode: true,
+              customerName: true,
+              customerMobile: true,
+              customerEmail: true,
+              paymentMode: true,
+              paymentStatus: true,
+              totalAmount: true,
+              notes: true,
+            },
+          },
+          dropoffPoint: true,
         },
       });
 
@@ -152,8 +177,43 @@ router.patch(
   requireTransporter,
   async (req, res) => {
     try {
-      const { status } = req.body;
+      const { status, paymentMode } = req.body;
 
+      // Validate status against the enum values
+      const validStatuses = ["assigned", "in_transit", "delivered", "cancelled"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ 
+          message: "Invalid status value. Must be one of: assigned, in_transit, delivered, cancelled" 
+        });
+      }
+
+      // Find the delivery first to get the orderId
+      const existingDelivery = await prisma.delivery.findFirst({
+        where: { id: req.params.deliveryId },
+        select: { orderId: true },
+      });
+
+      if (!existingDelivery) {
+        return res.status(404).json({ message: "Delivery not found" });
+      }
+
+      // If we're marking as delivered and payment mode is provided, update the order's payment mode
+      if (
+        status === "delivered" &&
+        paymentMode &&
+        ["COD", "UPI"].includes(paymentMode)
+      ) {
+        // Update order payment information
+        await prisma.order.update({
+          where: { id: existingDelivery.orderId },
+          data: {
+            paymentMode: paymentMode === "COD" ? "COD" : "UPI",
+            paymentStatus: "paid",
+          },
+        });
+      }
+
+      // Update the delivery status
       const delivery = await prisma.delivery.update({
         where: { id: req.params.deliveryId },
         data: {
@@ -161,7 +221,20 @@ router.patch(
           deliveryDate: status === "delivered" ? new Date() : undefined,
         },
         include: {
-          order: { select: { orderCode: true, customerDetails: true } },
+          order: {
+            select: {
+              id: true,
+              orderCode: true,
+              customerName: true,
+              customerMobile: true,
+              customerEmail: true,
+              paymentMode: true,
+              paymentStatus: true,
+              totalAmount: true,
+              notes: true,
+            },
+          },
+          dropoffPoint: true,
         },
       });
 
@@ -186,34 +259,56 @@ router.get("/dashboard", auth, requireTransporter, async (req, res) => {
       assignedDeliveries,
       inTransitDeliveries,
       completedDeliveries,
+      cancelledDeliveries,
       recentDeliveries,
       todayDeliveries,
+      codDeliveries,
+      upiDeliveries,
     ] = await Promise.all([
       prisma.delivery.count({
-        where: { assignedTransporterUserId: req.user.userId },
+        where: { transporterUserId: req.user.userId },
       }),
       prisma.delivery.count({
         where: {
-          assignedTransporterUserId: req.user.userId,
+          transporterUserId: req.user.userId,
           status: "assigned",
         },
       }),
       prisma.delivery.count({
         where: {
-          assignedTransporterUserId: req.user.userId,
+          transporterUserId: req.user.userId,
           status: "in_transit",
         },
       }),
       prisma.delivery.count({
         where: {
-          assignedTransporterUserId: req.user.userId,
+          transporterUserId: req.user.userId,
           status: "delivered",
         },
       }),
+      prisma.delivery.count({
+        where: {
+          transporterUserId: req.user.userId,
+          status: "cancelled",
+        },
+      }),
       prisma.delivery.findMany({
-        where: { assignedTransporterUserId: req.user.userId },
+        where: { transporterUserId: req.user.userId },
         include: {
-          order: { select: { orderCode: true, customerDetails: true } },
+          order: {
+            select: {
+              id: true,
+              orderCode: true,
+              customerName: true,
+              customerMobile: true,
+              customerEmail: true,
+              paymentMode: true,
+              paymentStatus: true,
+              totalAmount: true,
+              notes: true,
+            },
+          },
+          dropoffPoint: true,
         },
         orderBy: { createdAt: "desc" },
         take: 5,
@@ -225,11 +320,29 @@ router.get("/dashboard", auth, requireTransporter, async (req, res) => {
         end.setHours(23, 59, 59, 999);
         return prisma.delivery.count({
           where: {
-            assignedTransporterUserId: req.user.userId,
+            transporterUserId: req.user.userId,
             createdAt: { gte: start, lt: end },
           },
         });
       })(),
+      // Count COD deliveries
+      prisma.delivery.count({
+        where: {
+          transporterUserId: req.user.userId,
+          order: {
+            paymentMode: "COD",
+          },
+        },
+      }),
+      // Count UPI deliveries
+      prisma.delivery.count({
+        where: {
+          transporterUserId: req.user.userId,
+          order: {
+            paymentMode: "UPI",
+          },
+        },
+      }),
     ]);
 
     res.json({
@@ -238,7 +351,12 @@ router.get("/dashboard", auth, requireTransporter, async (req, res) => {
         assignedDeliveries,
         inTransitDeliveries,
         completedDeliveries,
+        cancelledDeliveries,
         todayDeliveries,
+        paymentModes: {
+          cod: codDeliveries,
+          upi: upiDeliveries,
+        }
       },
       recentDeliveries,
     });
