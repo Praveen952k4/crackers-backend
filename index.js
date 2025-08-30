@@ -15,6 +15,7 @@ const transporterRoutes = require("./routes/transporter");
 const contactRoutes = require("./routes/contact");
 const adminRoutes = require("./routes/admin");
 const customerRoutes = require("./routes/customer");
+const noticesRoutes = require("./routes/notices");
 
 const app = express();
 
@@ -75,6 +76,7 @@ app.use("/api/supplier", supplierRoutes);
 app.use("/api/transporter", transporterRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/customer", customerRoutes);
+app.use("/api/notices", noticesRoutes);
 // Health check endpoint
 app.get("/health", (req, res) => {
   res.json({

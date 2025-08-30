@@ -11,6 +11,7 @@ const customersRouter = require("./customers");
 const transportationRouter = require("./transportation");
 const dropoffPointsRouter = require("./dropoff-points");
 const dashboardRouter = require("./dashboard");
+const noticesRouter = require("./notices");
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use("/customers", customersRouter);
 router.use("/transportation", transportationRouter);
 router.use("/dropoff-points", dropoffPointsRouter);
 router.use("/dashboard", dashboardRouter);
+router.use("/notices", noticesRouter);
 
 module.exports = router;

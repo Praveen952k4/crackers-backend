@@ -59,6 +59,11 @@ enum DropoffPointStatus {
   maintenance
 }
 
+enum NoticeStatus {
+  active
+  inactive
+}
+
 // Base User table for authentication and basic info
 model User {
   id                String   @id @default(uuid())
@@ -358,4 +363,17 @@ model CartItem {
   updatedAt DateTime @updatedAt
 
   @@unique([cartId, productId])
+}
+
+model Notice {
+  id        String       @id @default(uuid())
+  message   String
+  emoji     String?
+  priority  Int          @default(0) // Higher numbers will be displayed first
+  status    NoticeStatus @default(active)
+  startDate DateTime     @default(now())
+  endDate   DateTime?
+  createdBy String // Admin who created the notice
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 }
