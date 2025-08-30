@@ -628,7 +628,14 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
 // Create order from cart
 router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
-    const { notes } = req.body;
+    const { notes, paymentMode } = req.body;
+
+    // Validate payment mode
+    if (!paymentMode || !["COD", "UPI"].includes(paymentMode)) {
+      return res
+        .status(400)
+        .json({ message: "Please select a valid payment method (COD or UPI)" });
+    }
 
     // Get customer profile
     if (!req.user || !req.user.userId) {
@@ -707,6 +714,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         discount: cart.discount || 0,
         couponCode: cart.couponCode,
         totalAmount: cart.totalAmount,
+        paymentMode,
         notes,
         // Create order items
         items: {

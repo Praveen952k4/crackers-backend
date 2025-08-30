@@ -29,6 +29,11 @@ enum PaymentStatus {
   failed
 }
 
+enum PaymentMode {
+  COD
+  UPI
+}
+
 enum DeliveryStatus {
   assigned
   in_transit
@@ -242,6 +247,7 @@ model Order {
   totalAmount         Float
   status              OrderStatus   @default(pending)
   paymentStatus       PaymentStatus @default(pending)
+  paymentMode         PaymentMode?
   notes               String?
   
   createdAt           DateTime      @default(now())
