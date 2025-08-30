@@ -117,13 +117,6 @@ router.get("/", async (req, res) => {
       currentPage: parseInt(page),
       total,
     });
-
-    res.json({
-      products: productsWithImageUrls,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total,
-    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }

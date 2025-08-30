@@ -102,6 +102,7 @@ router.delete(
   async (req, res) => {
     try {
       const { cartItemId } = req.params;
+      console.log(cartItemId);
 
       // Get customer profile
       if (!req.user || !req.user.userId) {
@@ -128,7 +129,7 @@ router.delete(
       // Find cart item
       const cartItem = await prisma.cartItem.findFirst({
         where: {
-          id: cartItemId,
+          productId: cartItemId,
           cartId: cart.id,
         },
       });
@@ -299,7 +300,6 @@ router.get("/", auth, requireCustomer, async (req, res) => {
         },
       });
     }
-
     res.json({ cart });
   } catch (error) {
     console.error("Error fetching cart:", error);
@@ -628,7 +628,7 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
 // Create order from cart
 router.post("/checkout", auth, requireCustomer, async (req, res) => {
   try {
-    const { notes, paymentMode } = req.body;
+    const { notes, paymentMode, customerName, customerWhatsapp } = req.body;
 
     // Validate payment mode
     if (!paymentMode || !["COD", "UPI"].includes(paymentMode)) {
@@ -704,9 +704,9 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         orderCode,
         customerUserId: customer.user.id,
         supplierUserId: cart.selectedSupplierId,
-        customerName: customer.user.name,
+        customerName: customerName || customer.user.name,
         customerMobile: customer.user.phoneNumber,
-        customerWhatsapp: customer.whatsappNumber,
+        customerWhatsapp: customerWhatsapp || customer.whatsappNumber,
         customerEmail: customer.user.email,
         deliveryAddress: `Dropoff Point: ${cart.dropoffPoint.name}`,
         dropoffPointId: cart.dropoffPointId,
