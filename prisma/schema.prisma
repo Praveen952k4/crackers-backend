@@ -61,102 +61,101 @@ enum DropoffPointStatus {
 
 // Base User table for authentication and basic info
 model User {
-  id                String    @id @default(uuid())
-  name             String
-  email            String?   @unique
-  phoneNumber      String    @unique
-  password         String
-  role             Role
-  isBlacklisted    Boolean   @default(false)
-  isFullyRegistered Boolean   @default(false)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                String   @id @default(uuid())
+  name              String
+  email             String?  @unique
+  phoneNumber       String   @unique
+  password          String
+  role              Role
+  isBlacklisted     Boolean  @default(false)
+  isFullyRegistered Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   // Role specific relations
-  customer         Customer?
-  supplier         Supplier?
-  transporter      Transporter?
-  
-  // Common relations
-  ordersPlaced     Order[]        @relation("OrderCustomer")
-  ordersReceived   Order[]        @relation("OrderSupplier")
-  deliveriesAssigned Delivery[]   @relation("DeliveryAssignedTransporter")
-  contactsReplied  Contact[]      @relation("ContactRepliedBy")
-  couponsCreated   Coupon[]      @relation("CouponCreatedBy")
-  selectedForCarts Cart[]        @relation("CartSelectedSupplier")
-  otpCodes         OtpCode[]
-}
+  customer    Customer?
+  supplier    Supplier?
+  transporter Transporter?
 
+  // Common relations
+  ordersPlaced       Order[]    @relation("OrderCustomer")
+  ordersReceived     Order[]    @relation("OrderSupplier")
+  deliveriesAssigned Delivery[] @relation("DeliveryAssignedTransporter")
+  contactsReplied    Contact[]  @relation("ContactRepliedBy")
+  couponsCreated     Coupon[]   @relation("CouponCreatedBy")
+  selectedForCarts   Cart[]     @relation("CartSelectedSupplier")
+  otpCodes           OtpCode[]
+}
 
 // Customer specific details
 model Customer {
-  id              String    @id
-  user            User      @relation(fields: [id], references: [id])
-  whatsappNumber  String?
-  cart            Cart?     // One-to-one relation with cart
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id             String   @id
+  user           User     @relation(fields: [id], references: [id])
+  whatsappNumber String?
+  cart           Cart? // One-to-one relation with cart
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 // Supplier specific details
 model Supplier {
-  id              String    @id
-  user            User      @relation(fields: [id], references: [id])
-  shopName        String
-  shopAddress     String
-  activeYears     Int
-  brandsProvided  String[]
-  rating          Float?
-  productPrices   SupplierPrice[]
-  orders          OrderItem[]
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id             String          @id
+  user           User            @relation(fields: [id], references: [id])
+  shopName       String
+  shopAddress    String
+  activeYears    Int
+  brandsProvided String[]
+  rating         Float?
+  productPrices  SupplierPrice[]
+  orders         OrderItem[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 }
 
 // Transporter specific details
 model Transporter {
-  id                   String    @id
-  user                 User      @relation(fields: [id], references: [id])
+  id                   String                    @id
+  user                 User                      @relation(fields: [id], references: [id])
   vehicleName          String
-  vehicleNumber        String    @unique
+  vehicleNumber        String                    @unique
   driverContactNumber  String
   cleanerContactNumber String?
   servingDropoffPoints TransporterDropoffPoint[]
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
 }
 
 model DropoffPoint {
-  id                String    @id @default(uuid())
-  name              String
-  address           String
-  landmark          String?
-  city              String
-  state             String
-  pincode           String
-  contactNumber     String?
-  coordinates       Json?     // Optional latitude and longitude
-  status            DropoffPointStatus @default(active)
-  isActive          Boolean   @default(true)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-  
+  id            String             @id @default(uuid())
+  name          String
+  address       String
+  landmark      String?
+  city          String
+  state         String
+  pincode       String
+  contactNumber String?
+  coordinates   Json? // Optional latitude and longitude
+  status        DropoffPointStatus @default(active)
+  isActive      Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
   // Relations
-  orders            Order[]
-  deliveries        Delivery[]
-  transporters      TransporterDropoffPoint[]
-  carts             Cart[]
+  orders       Order[]
+  deliveries   Delivery[]
+  transporters TransporterDropoffPoint[]
+  carts        Cart[]
 }
 
 model TransporterDropoffPoint {
-  id              String       @id @default(uuid())
-  transporterId   String
-  transporter     Transporter  @relation(fields: [transporterId], references: [id])
-  dropoffPointId  String
-  dropoffPoint    DropoffPoint @relation(fields: [dropoffPointId], references: [id])
-  isActive        Boolean      @default(true)
-  assignedAt      DateTime     @default(now())
-  
+  id             String       @id @default(uuid())
+  transporterId  String
+  transporter    Transporter  @relation(fields: [transporterId], references: [id])
+  dropoffPointId String
+  dropoffPoint   DropoffPoint @relation(fields: [dropoffPointId], references: [id])
+  isActive       Boolean      @default(true)
+  assignedAt     DateTime     @default(now())
+
   @@unique([transporterId, dropoffPointId])
 }
 
@@ -164,7 +163,7 @@ model OtpCode {
   id           String    @id @default(cuid())
   userId       String
   user         User      @relation(fields: [userId], references: [id])
-  channel      String    // email or phone
+  channel      String // email or phone
   destination  String
   codeHash     String
   expiresAt    DateTime
@@ -178,18 +177,18 @@ model OtpCode {
 }
 
 model Product {
-  id           String    @id @default(uuid())
-  name         String
-  categoryId   String?
+  id              String           @id @default(uuid())
+  name            String
+  categoryId      String?
   productCategory ProductCategory? @relation(fields: [categoryId], references: [id])
-  description  String?
-  originalMRP  Float
-  isActive     Boolean   @default(true)
-  image        String?
-  youtubeUrl   String?
-  stock        Int       @default(0)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  description     String?
+  originalMRP     Float
+  isActive        Boolean          @default(true)
+  image           String?
+  youtubeUrl      String?
+  stock           Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   // Relations
   supplierPrices SupplierPrice[]
@@ -198,167 +197,165 @@ model Product {
 }
 
 model ProductCategory {
-  id          String    @id @default(uuid())
-  name        String
-  image       String?
-  isActive    Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  
+  id        String   @id @default(uuid())
+  name      String
+  image     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   // Relations
-  products    Product[]
+  products Product[]
 }
 
 model SupplierPrice {
-  id              String   @id @default(uuid())
-  productId       String
-  product         Product  @relation(fields: [productId], references: [id])
-  supplierId      String
-  supplier        Supplier @relation(fields: [supplierId], references: [id])
-  price           Float
-  isAvailable     Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
+  price       Float
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@unique([productId, supplierId])
 }
 
 model Order {
-  id                    String        @id @default(uuid())
-  orderCode            String        @unique
-  customerUserId       String
-  customer             User          @relation("OrderCustomer", fields: [customerUserId], references: [id])
-  supplierUserId       String
-  supplier             User          @relation("OrderSupplier", fields: [supplierUserId], references: [id])
-  
-  customerName         String
-  customerMobile       String
-  customerWhatsapp     String?
-  customerEmail        String?
-  deliveryAddress      String
-  
-  // New fields for dropoff point
-  dropoffPointId       String?
-  dropoffPoint         DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
-  
-  subtotal            Float
-  discount            Float         @default(0)
-  couponCode          String?
-  totalAmount         Float
-  status              OrderStatus   @default(pending)
-  paymentStatus       PaymentStatus @default(pending)
-  paymentMode         PaymentMode?
-  notes               String?
-  
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
+  id             String @id @default(uuid())
+  orderCode      String @unique
+  customerUserId String
+  customer       User   @relation("OrderCustomer", fields: [customerUserId], references: [id])
+  supplierUserId String
+  supplier       User   @relation("OrderSupplier", fields: [supplierUserId], references: [id])
 
-  items               OrderItem[]
-  delivery            Delivery?
+  customerName     String
+  customerMobile   String
+  customerWhatsapp String?
+  customerEmail    String?
+  deliveryAddress  String
+
+  // New fields for dropoff point
+  dropoffPointId String?
+  dropoffPoint   DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
+
+  subtotal      Float
+  discount      Float         @default(0)
+  couponCode    String?
+  totalAmount   Float
+  status        OrderStatus   @default(pending)
+  paymentStatus PaymentStatus @default(pending)
+  paymentMode   PaymentMode?
+  notes         String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items    OrderItem[]
+  delivery Delivery?
 }
 
 model OrderItem {
-  id          String   @id @default(uuid())
-  orderId     String
-  order       Order    @relation(fields: [orderId], references: [id])
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  supplierId  String
-  supplier    Supplier @relation(fields: [supplierId], references: [id])
-  quantity    Int
-  price       Float
+  id         String   @id @default(uuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id])
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+  quantity   Int
+  price      Float
 }
 
-
 model Delivery {
-  id                    String         @id @default(uuid())
-  orderId              String         @unique
-  order                Order          @relation(fields: [orderId], references: [id])
-  numberOfCartons      Int
-  destination          String
-  pickupPoint          String
-  customerName         String
+  id                    String @id @default(uuid())
+  orderId               String @unique
+  order                 Order  @relation(fields: [orderId], references: [id])
+  numberOfCartons       Int
+  destination           String
+  pickupPoint           String
+  customerName          String
   customerContactNumber String
-  
+
   // New fields for dropoff point
-  dropoffPointId       String?
-  dropoffPoint         DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
-  
-  status               DeliveryStatus @default(assigned)
-  transporterUserId    String?
-  transporter          User?          @relation("DeliveryAssignedTransporter", fields: [transporterUserId], references: [id])
-  assignedDate         DateTime       @default(now())
-  deliveryDate         DateTime?
-  notes                String?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  dropoffPointId String?
+  dropoffPoint   DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
+
+  status            DeliveryStatus @default(assigned)
+  transporterUserId String?
+  transporter       User?          @relation("DeliveryAssignedTransporter", fields: [transporterUserId], references: [id])
+  assignedDate      DateTime       @default(now())
+  deliveryDate      DateTime?
+  notes             String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 }
 
 model Coupon {
-  id            String   @id @default(uuid())
-  code          String   @unique
-  discountType  CouponDiscountType
-  discountValue Float
-  minOrderAmount Float   @default(0)
-  maxDiscount   Float?
-  startDate     DateTime
-  endDate       DateTime
-  isActive      Boolean  @default(true)
-  usageLimit    Int      @default(-1)
-  usedCount     Int      @default(0)
-  createdById   String?
-  createdBy     User?    @relation("CouponCreatedBy", fields: [createdById], references: [id])
-  description   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id             String             @id @default(uuid())
+  code           String             @unique
+  discountType   CouponDiscountType
+  discountValue  Float
+  minOrderAmount Float              @default(0)
+  maxDiscount    Float?
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean            @default(true)
+  usageLimit     Int                @default(-1)
+  usedCount      Int                @default(0)
+  createdById    String?
+  createdBy      User?              @relation("CouponCreatedBy", fields: [createdById], references: [id])
+  description    String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 }
 
 model Contact {
-  id         String   @id @default(uuid())
-  name       String
-  email      String
-  subject    String
-  message    String
-  status     ContactStatus @default(new)
-  isResolved Boolean  @default(false)
-  adminNotes String?
-  repliedAt  DateTime?
+  id          String        @id @default(uuid())
+  name        String
+  email       String
+  subject     String
+  message     String
+  status      ContactStatus @default(new)
+  isResolved  Boolean       @default(false)
+  adminNotes  String?
+  repliedAt   DateTime?
   repliedById String?
-  repliedBy   User?    @relation("ContactRepliedBy", fields: [repliedById], references: [id])
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  repliedBy   User?         @relation("ContactRepliedBy", fields: [repliedById], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 }
 
-
 model Cart {
-  id                String      @id @default(uuid())
-  customerId        String      @unique
-  customer          Customer    @relation(fields: [customerId], references: [id])
+  id                 String        @id @default(uuid())
+  customerId         String        @unique
+  customer           Customer      @relation(fields: [customerId], references: [id])
   selectedSupplierId String?
-  selectedSupplier  User?       @relation("CartSelectedSupplier", fields: [selectedSupplierId], references: [id])
-  dropoffPointId    String?
-  dropoffPoint      DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
-  couponCode        String?
-  subtotal          Float?      // Calculated based on items
-  discount          Float?      @default(0)
-  totalAmount       Float?      // Final amount after discount
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
-  
+  selectedSupplier   User?         @relation("CartSelectedSupplier", fields: [selectedSupplierId], references: [id])
+  dropoffPointId     String?
+  dropoffPoint       DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
+  couponCode         String?
+  subtotal           Float? // Calculated based on items
+  discount           Float?        @default(0)
+  totalAmount        Float? // Final amount after discount
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
   // Relations
-  items             CartItem[]
+  items CartItem[]
 }
 
 model CartItem {
-  id          String   @id @default(uuid())
-  cartId      String
-  cart        Cart     @relation(fields: [cartId], references: [id])
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  quantity    Int      @default(1)
-  price       Float?   // Cached price when supplier is selected
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(uuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int      @default(1)
+  price     Float? // Cached price when supplier is selected
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([cartId, productId])
 }
