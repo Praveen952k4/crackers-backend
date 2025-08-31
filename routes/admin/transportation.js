@@ -165,7 +165,7 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
       });
     }
 
-    // Check if order exists and doesn't already have a delivery
+    // Check if order exists
     const existingOrder = await prisma.order.findUnique({
       where: { id: orderId },
       include: {
@@ -197,10 +197,25 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    if (existingOrder.delivery) {
-      return res.status(400).json({
-        message: "Order already has a delivery assigned",
-      });
+    // Check if this is a reassignment (delivery already exists)
+    const isReassignment = !!existingOrder.delivery;
+
+    // If it's a reassignment, validate that we can reassign
+    if (isReassignment) {
+      const existingDelivery = existingOrder.delivery;
+
+      // Cannot reassign if delivery is already delivered or cancelled
+      if (existingDelivery.status === "delivered") {
+        return res.status(400).json({
+          message: "Cannot reassign transporter for delivered delivery",
+        });
+      }
+
+      if (existingDelivery.status === "cancelled") {
+        return res.status(400).json({
+          message: "Cannot reassign transporter for cancelled delivery",
+        });
+      }
     }
 
     // Verify transporter exists and get their info
@@ -237,83 +252,153 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
     const destination = `${orderDropoffPoint.name}, ${orderDropoffPoint.address}, ${orderDropoffPoint.city}, ${orderDropoffPoint.state} - ${orderDropoffPoint.pincode}`;
     const dropoffPointId = existingOrder.dropoffPointId;
 
-    // Verify transporter is assigned to this dropoff point
-    const isAssigned = await prisma.transporterDropoffPoint.findFirst({
-      where: {
-        transporterId: transporterUser.transporter.id,
-        dropoffPointId: dropoffPointId,
-        isActive: true,
-      },
-    });
+    // // Verify transporter is assigned to this dropoff point
+    // const isAssigned = await prisma.transporterDropoffPoint.findFirst({
+    //   where: {
+    //     transporterId: transporterUser.transporter.id,
+    //     dropoffPointId: dropoffPointId,
+    //     isActive: true,
+    //   },
+    // });
 
-    if (!isAssigned) {
-      return res.status(400).json({
-        message:
-          "This transporter is not assigned to the selected dropoff point",
-        suggestion:
-          "Either choose a different transporter or assign the transporter to this dropoff point first",
-      });
-    }
+    // if (!isAssigned) {
+    //   return res.status(400).json({
+    //     message:
+    //       "This transporter is not assigned to the selected dropoff point",
+    //     suggestion:
+    //       "Either choose a different transporter or assign the transporter to this dropoff point first",
+    //   });
+    // }
 
-    const delivery = await prisma.delivery.create({
-      data: {
-        order: { connect: { id: orderId } },
-        numberOfCartons: Number(numberOfCartons),
-        destination,
-        pickupPoint,
-        customerName: existingOrder.customerName,
-        customerContactNumber: existingOrder.customerMobile,
-        transporter: { connect: { id: transporterUserId } },
-        dropoffPoint: { connect: { id: dropoffPointId } },
-        notes: notes || null,
-      },
-      include: {
-        order: {
-          select: {
-            id: true,
-            orderCode: true,
-            customerName: true,
-            customerMobile: true,
-            customerEmail: true,
-            totalAmount: true,
-            status: true,
-            paymentMode: true,
-            paymentStatus: true,
-            dropoffPointId: true,
-            createdAt: true,
+    const delivery = isReassignment
+      ? await prisma.delivery.update({
+          where: { id: existingOrder.delivery.id },
+          data: {
+            numberOfCartons: Number(numberOfCartons),
+            transporterUserId: transporterUserId,
+            // Reset status to assigned if it was in_transit during reassignment
+            ...(existingOrder.delivery.status === "in_transit" && {
+              status: "assigned",
+            }),
+            // Add reassignment note
+            notes: existingOrder.delivery.notes
+              ? `${
+                  existingOrder.delivery.notes
+                }\n\n[Transporter reassigned on ${new Date().toLocaleString()}]`
+              : notes ||
+                `[Transporter reassigned on ${new Date().toLocaleString()}]`,
           },
-        },
-        transporter: {
-          select: {
-            id: true,
-            name: true,
-            phoneNumber: true,
+          include: {
+            order: {
+              select: {
+                id: true,
+                orderCode: true,
+                customerName: true,
+                customerMobile: true,
+                customerEmail: true,
+                totalAmount: true,
+                status: true,
+                paymentMode: true,
+                paymentStatus: true,
+                dropoffPointId: true,
+                createdAt: true,
+              },
+            },
             transporter: {
               select: {
-                vehicleName: true,
-                vehicleNumber: true,
-                driverContactNumber: true,
+                id: true,
+                name: true,
+                phoneNumber: true,
+                transporter: {
+                  select: {
+                    vehicleName: true,
+                    vehicleNumber: true,
+                    driverContactNumber: true,
+                  },
+                },
+              },
+            },
+            dropoffPoint: {
+              select: {
+                id: true,
+                name: true,
+                address: true,
+                city: true,
+                state: true,
+                pincode: true,
+                contactNumber: true,
               },
             },
           },
-        },
-        dropoffPoint: {
-          select: {
-            id: true,
-            name: true,
-            address: true,
-            city: true,
-            state: true,
-            pincode: true,
-            contactNumber: true,
+        })
+      : await prisma.delivery.create({
+          data: {
+            order: { connect: { id: orderId } },
+            numberOfCartons: Number(numberOfCartons),
+            destination,
+            pickupPoint,
+            customerName: existingOrder.customerName,
+            customerContactNumber: existingOrder.customerMobile,
+            transporter: { connect: { id: transporterUserId } },
+            dropoffPoint: { connect: { id: dropoffPointId } },
+            notes: notes || null,
           },
-        },
-      },
-    });
+          include: {
+            order: {
+              select: {
+                id: true,
+                orderCode: true,
+                customerName: true,
+                customerMobile: true,
+                customerEmail: true,
+                totalAmount: true,
+                status: true,
+                paymentMode: true,
+                paymentStatus: true,
+                dropoffPointId: true,
+                createdAt: true,
+              },
+            },
+            transporter: {
+              select: {
+                id: true,
+                name: true,
+                phoneNumber: true,
+                transporter: {
+                  select: {
+                    vehicleName: true,
+                    vehicleNumber: true,
+                    driverContactNumber: true,
+                  },
+                },
+              },
+            },
+            dropoffPoint: {
+              select: {
+                id: true,
+                name: true,
+                address: true,
+                city: true,
+                state: true,
+                pincode: true,
+                contactNumber: true,
+              },
+            },
+          },
+        });
 
-    res.status(201).json({
-      message: "Delivery assigned successfully",
+    res.status(isReassignment ? 200 : 201).json({
+      message: isReassignment
+        ? "Delivery transporter reassigned successfully"
+        : "Delivery assigned successfully",
       delivery,
+      ...(isReassignment && {
+        reassignmentInfo: {
+          previousTransporterId: existingOrder.delivery.transporterUserId,
+          newTransporterId: transporterUserId,
+          reassignedAt: new Date().toISOString(),
+        },
+      }),
     });
   } catch (error) {
     console.error("Delivery assignment error:", error);
