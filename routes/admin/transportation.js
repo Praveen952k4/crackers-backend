@@ -7,15 +7,74 @@ const router = express.Router();
 // Get all deliveries
 router.get("/deliveries", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status } = req.query;
-    const where = status ? { status } : {};
+    const {
+      page = 1,
+      limit = 10,
+      status,
+      transporterId,
+      orderCode,
+      sortBy = "createdAt",
+      sortOrder = "desc",
+    } = req.query;
+
+    // Validate pagination
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit))); // Max 50 items per page
+
+    // Validate status filter
+    const validStatuses = ["assigned", "in_transit", "delivered", "cancelled"];
+
+    // Build where clause
+    const where = {};
+
+    if (status && validStatuses.includes(status)) {
+      where.status = status;
+    }
+
+    if (transporterId) {
+      where.transporterUserId = transporterId;
+    }
+
+    if (orderCode) {
+      where.order = {
+        orderCode: {
+          contains: orderCode,
+          mode: "insensitive",
+        },
+      };
+    }
+
+    // Validate sort options
+    const validSortFields = [
+      "createdAt",
+      "deliveryDate",
+      "status",
+      "numberOfCartons",
+    ];
+    const validSortOrders = ["asc", "desc"];
+
+    const orderBy = {
+      [validSortFields.includes(sortBy) ? sortBy : "createdAt"]:
+        validSortOrders.includes(sortOrder) ? sortOrder : "desc",
+    };
+
     const [deliveries, total] = await Promise.all([
       prisma.delivery.findMany({
         where,
         include: {
           order: {
-            include: {
-              customer: true,
+            select: {
+              id: true,
+              orderCode: true,
+              customerName: true,
+              customerMobile: true,
+              customerEmail: true,
+              totalAmount: true,
+              paymentMode: true,
+              paymentStatus: true,
+              status: true,
+              dropoffPointId: true,
+              createdAt: true,
             },
           },
           transporter: {
@@ -23,23 +82,66 @@ router.get("/deliveries", auth, requireAdmin, async (req, res) => {
               id: true,
               name: true,
               phoneNumber: true,
-              transporter: true,
+              transporter: {
+                select: {
+                  vehicleName: true,
+                  vehicleNumber: true,
+                  driverContactNumber: true,
+                },
+              },
+            },
+          },
+          dropoffPoint: {
+            select: {
+              id: true,
+              name: true,
+              address: true,
+              city: true,
+              state: true,
+              pincode: true,
+              contactNumber: true,
             },
           },
         },
-        orderBy: { createdAt: "desc" },
-        take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit),
+        orderBy,
+        take: limitNum,
+        skip: (pageNum - 1) * limitNum,
       }),
       prisma.delivery.count({ where }),
     ]);
+
+    // Add computed fields for better frontend handling
+    const enrichedDeliveries = deliveries.map((delivery) => ({
+      ...delivery,
+      isDelivered: delivery.status === "delivered",
+      isCancelled: delivery.status === "cancelled",
+      isPending: ["assigned", "in_transit"].includes(delivery.status),
+      deliveryType: "dropoff_point", // All deliveries now use dropoff points
+      hasDropoffPoint: true,
+    }));
+
     res.json({
-      deliveries,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
-      total,
+      deliveries: enrichedDeliveries,
+      pagination: {
+        totalPages: Math.ceil(total / limitNum),
+        currentPage: pageNum,
+        totalItems: total,
+        itemsPerPage: limitNum,
+        hasNextPage: pageNum < Math.ceil(total / limitNum),
+        hasPrevPage: pageNum > 1,
+      },
+      filters: {
+        status: status || null,
+        transporterId: transporterId || null,
+        orderCode: orderCode || null,
+      },
+      sorting: {
+        sortBy,
+        sortOrder,
+      },
     });
   } catch (error) {
+    console.error("Get deliveries error:", error);
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
@@ -47,22 +149,66 @@ router.get("/deliveries", auth, requireAdmin, async (req, res) => {
 // Assign delivery to transporter
 router.post("/deliveries", auth, requireAdmin, async (req, res) => {
   try {
-    const {
-      orderId,
-      transporterUserId,
-      numberOfCartons,
-      destination,
-      pickupPoint,
-      customerName,
-      customerContactNumber,
-      dropoffPointId,
-    } = req.body;
+    const { orderId, transporterUserId, numberOfCartons, notes } = req.body;
+
+    // Validate required fields
+    if (!orderId || !transporterUserId || !numberOfCartons) {
+      return res.status(400).json({
+        message: "orderId, transporterUserId, and numberOfCartons are required",
+      });
+    }
+
+    // Validate numberOfCartons
+    if (numberOfCartons <= 0 || !Number.isInteger(Number(numberOfCartons))) {
+      return res.status(400).json({
+        message: "numberOfCartons must be a positive integer",
+      });
+    }
+
+    // Check if order exists and doesn't already have a delivery
+    const existingOrder = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        delivery: true,
+        supplier: {
+          include: {
+            supplier: {
+              select: {
+                shopName: true,
+                shopAddress: true,
+              },
+            },
+          },
+        },
+        dropoffPoint: {
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            city: true,
+            state: true,
+            pincode: true,
+          },
+        },
+      },
+    });
+
+    if (!existingOrder) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    if (existingOrder.delivery) {
+      return res.status(400).json({
+        message: "Order already has a delivery assigned",
+      });
+    }
 
     // Verify transporter exists and get their info
     const transporterUser = await prisma.user.findFirst({
       where: {
         id: transporterUserId,
         role: "transporter",
+        isBlacklisted: false,
       },
       include: {
         transporter: true,
@@ -70,64 +216,98 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
     });
 
     if (!transporterUser || !transporterUser.transporter) {
-      return res.status(404).json({ message: "Transporter not found" });
+      return res
+        .status(404)
+        .json({ message: "Transporter not found or invalid" });
     }
 
-    // If dropoff point is provided, verify it exists
-    if (dropoffPointId) {
-      const dropoffPoint = await prisma.dropoffPoint.findUnique({
-        where: { id: dropoffPointId },
+    // Determine destination and pickup point automatically
+    let pickupPoint =
+      existingOrder.supplier?.supplier?.shopAddress || "Warehouse"; // Default pickup
+
+    // Order must have a dropoff point assigned
+    if (!existingOrder.dropoffPointId || !existingOrder.dropoffPoint) {
+      return res.status(400).json({
+        message: "Order must have a dropoff point assigned",
+        suggestion: "Please assign a dropoff point to this order first.",
       });
+    }
 
-      if (!dropoffPoint) {
-        return res.status(404).json({ message: "Dropoff point not found" });
-      }
+    const orderDropoffPoint = existingOrder.dropoffPoint;
+    const destination = `${orderDropoffPoint.name}, ${orderDropoffPoint.address}, ${orderDropoffPoint.city}, ${orderDropoffPoint.state} - ${orderDropoffPoint.pincode}`;
+    const dropoffPointId = existingOrder.dropoffPointId;
 
-      // Check if transporter is assigned to this dropoff point
-      const isAssigned = await prisma.transporterDropoffPoint.findFirst({
-        where: {
-          transporterId: transporterUser.transporter.id,
-          dropoffPointId: dropoffPointId,
-        },
+    // Verify transporter is assigned to this dropoff point
+    const isAssigned = await prisma.transporterDropoffPoint.findFirst({
+      where: {
+        transporterId: transporterUser.transporter.id,
+        dropoffPointId: dropoffPointId,
+        isActive: true,
+      },
+    });
+
+    if (!isAssigned) {
+      return res.status(400).json({
+        message:
+          "This transporter is not assigned to the selected dropoff point",
+        suggestion:
+          "Either choose a different transporter or assign the transporter to this dropoff point first",
       });
-
-      if (!isAssigned) {
-        return res.status(400).json({
-          message:
-            "This transporter is not assigned to the selected dropoff point",
-          suggestion:
-            "Either choose a different transporter or a different dropoff point",
-        });
-      }
     }
 
     const delivery = await prisma.delivery.create({
       data: {
         order: { connect: { id: orderId } },
-        numberOfCartons,
+        numberOfCartons: Number(numberOfCartons),
         destination,
         pickupPoint,
-        customerName,
-        customerContactNumber,
+        customerName: existingOrder.customerName,
+        customerContactNumber: existingOrder.customerMobile,
         transporter: { connect: { id: transporterUserId } },
-        ...(dropoffPointId && {
-          dropoffPoint: { connect: { id: dropoffPointId } },
-        }),
+        dropoffPoint: { connect: { id: dropoffPointId } },
+        notes: notes || null,
       },
       include: {
-        order: true,
+        order: {
+          select: {
+            id: true,
+            orderCode: true,
+            customerName: true,
+            customerMobile: true,
+            customerEmail: true,
+            totalAmount: true,
+            status: true,
+            paymentMode: true,
+            paymentStatus: true,
+            dropoffPointId: true,
+            createdAt: true,
+          },
+        },
         transporter: {
-          include: {
-            transporter: true,
-            user: {
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            transporter: {
               select: {
-                name: true,
-                phoneNumber: true,
+                vehicleName: true,
+                vehicleNumber: true,
+                driverContactNumber: true,
               },
             },
           },
         },
-        ...(dropoffPointId && { dropoffPoint: true }),
+        dropoffPoint: {
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            city: true,
+            state: true,
+            pincode: true,
+            contactNumber: true,
+          },
+        },
       },
     });
 
@@ -136,6 +316,7 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
       delivery,
     });
   } catch (error) {
+    console.error("Delivery assignment error:", error);
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
@@ -147,16 +328,274 @@ router.patch(
   requireAdmin,
   async (req, res) => {
     try {
-      const { status } = req.body;
-      const delivery = await prisma.delivery.update({
+      const { status, notes, paymentMode } = req.body;
+
+      // Validate status
+      const validStatuses = [
+        "assigned",
+        "in_transit",
+        "delivered",
+        "cancelled",
+      ];
+      if (!status || !validStatuses.includes(status)) {
+        return res.status(400).json({
+          message:
+            "Invalid status. Must be one of: assigned, in_transit, delivered, cancelled",
+        });
+      }
+
+      // Validate payment mode if provided
+      const validPaymentModes = ["COD", "UPI"];
+      if (paymentMode && !validPaymentModes.includes(paymentMode)) {
+        return res.status(400).json({
+          message: "Invalid payment mode. Must be COD or UPI",
+        });
+      }
+
+      // Check if delivery exists
+      const existingDelivery = await prisma.delivery.findUnique({
         where: { id: req.params.deliveryId },
-        data: { status },
+        include: {
+          order: {
+            select: {
+              id: true,
+              status: true,
+              paymentStatus: true,
+            },
+          },
+        },
       });
-      res.json({ message: "Delivery status updated", delivery });
+
+      if (!existingDelivery) {
+        return res.status(404).json({ message: "Delivery not found" });
+      }
+
+      // Business logic validations
+      if (existingDelivery.status === "delivered" && status !== "delivered") {
+        return res.status(400).json({
+          message: "Cannot change status of already delivered order",
+        });
+      }
+
+      if (existingDelivery.status === "cancelled") {
+        return res.status(400).json({
+          message: "Cannot modify cancelled delivery",
+        });
+      }
+
+      // Update data object
+      const updateData = {
+        status,
+        notes: notes || existingDelivery.notes,
+      };
+
+      // Set delivery date if marking as delivered
+      if (status === "delivered") {
+        updateData.deliveryDate = new Date();
+      } else if (status !== "delivered" && existingDelivery.deliveryDate) {
+        // Remove delivery date if changing from delivered to other status
+        updateData.deliveryDate = null;
+      }
+
+      // Update order payment status if delivery is completed and payment mode is provided
+      let orderUpdatePromise = null;
+      if (status === "delivered" && paymentMode) {
+        orderUpdatePromise = prisma.order.update({
+          where: { id: existingDelivery.orderId },
+          data: {
+            paymentMode: paymentMode,
+            paymentStatus: "paid",
+          },
+        });
+      }
+
+      // Execute updates
+      const [delivery] = await Promise.all([
+        prisma.delivery.update({
+          where: { id: req.params.deliveryId },
+          data: updateData,
+          include: {
+            order: {
+              select: {
+                id: true,
+                orderCode: true,
+                customerName: true,
+                customerMobile: true,
+                customerEmail: true,
+                totalAmount: true,
+                status: true,
+                paymentMode: true,
+                paymentStatus: true,
+                dropoffPointId: true,
+                createdAt: true,
+              },
+            },
+            transporter: {
+              select: {
+                id: true,
+                name: true,
+                phoneNumber: true,
+                transporter: {
+                  select: {
+                    vehicleName: true,
+                    vehicleNumber: true,
+                    driverContactNumber: true,
+                  },
+                },
+              },
+            },
+            dropoffPoint: {
+              select: {
+                id: true,
+                name: true,
+                address: true,
+                city: true,
+                state: true,
+                pincode: true,
+                contactNumber: true,
+              },
+            },
+          },
+        }),
+        ...(orderUpdatePromise ? [orderUpdatePromise] : []),
+      ]);
+
+      res.json({
+        message: `Delivery status updated to ${status}`,
+        delivery: {
+          ...delivery,
+          statusHistory: `Updated from ${existingDelivery.status} to ${status}`,
+        },
+      });
     } catch (error) {
+      console.error("Delivery status update error:", error);
       res.status(500).json({ message: "Server error", error: error.message });
     }
   }
 );
+
+// Get single delivery details
+router.get("/deliveries/:deliveryId", auth, requireAdmin, async (req, res) => {
+  try {
+    const delivery = await prisma.delivery.findUnique({
+      where: { id: req.params.deliveryId },
+      include: {
+        order: {
+          include: {
+            items: {
+              include: {
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    image: true,
+                  },
+                },
+                supplier: {
+                  select: {
+                    id: true,
+                    shopName: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        transporter: {
+          select: {
+            id: true,
+            name: true,
+            phoneNumber: true,
+            email: true,
+            transporter: {
+              select: {
+                vehicleName: true,
+                vehicleNumber: true,
+                driverContactNumber: true,
+                cleanerContactNumber: true,
+              },
+            },
+          },
+        },
+        dropoffPoint: {
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            landmark: true,
+            city: true,
+            state: true,
+            pincode: true,
+            contactNumber: true,
+            coordinates: true,
+          },
+        },
+      },
+    });
+
+    if (!delivery) {
+      return res.status(404).json({ message: "Delivery not found" });
+    }
+
+    res.json({ delivery });
+  } catch (error) {
+    console.error("Get delivery details error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Get delivery statistics for admin dashboard
+router.get("/statistics", auth, requireAdmin, async (req, res) => {
+  try {
+    const [
+      totalDeliveries,
+      assignedDeliveries,
+      inTransitDeliveries,
+      deliveredDeliveries,
+      cancelledDeliveries,
+      todayDeliveries,
+      pendingOrders,
+    ] = await Promise.all([
+      prisma.delivery.count(),
+      prisma.delivery.count({ where: { status: "assigned" } }),
+      prisma.delivery.count({ where: { status: "in_transit" } }),
+      prisma.delivery.count({ where: { status: "delivered" } }),
+      prisma.delivery.count({ where: { status: "cancelled" } }),
+      prisma.delivery.count({
+        where: {
+          createdAt: {
+            gte: new Date(new Date().setHours(0, 0, 0, 0)),
+            lt: new Date(new Date().setHours(23, 59, 59, 999)),
+          },
+        },
+      }),
+      prisma.order.count({
+        where: {
+          delivery: null,
+          status: { not: "cancelled" },
+        },
+      }),
+    ]);
+
+    res.json({
+      statistics: {
+        totalDeliveries,
+        assignedDeliveries,
+        inTransitDeliveries,
+        deliveredDeliveries,
+        cancelledDeliveries,
+        todayDeliveries,
+        pendingOrders,
+        deliveryRate:
+          totalDeliveries > 0
+            ? ((deliveredDeliveries / totalDeliveries) * 100).toFixed(2)
+            : 0,
+      },
+    });
+  } catch (error) {
+    console.error("Get delivery statistics error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
 
 module.exports = router;
