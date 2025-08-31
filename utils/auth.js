@@ -28,6 +28,7 @@ async function createOTPRecord(userId, channel, destination, otp) {
       channel,
       destination,
       codeHash,
+      verificationId: null, // For email OTP, this is null
       expiresAt,
       requestIp: null, // Can be added if needed
       requestId: null, // Can be added if needed

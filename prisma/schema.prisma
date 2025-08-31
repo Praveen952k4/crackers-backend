@@ -165,18 +165,19 @@ model TransporterDropoffPoint {
 }
 
 model OtpCode {
-  id           String    @id @default(cuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id])
-  channel      String // email or phone
-  destination  String
-  codeHash     String
-  expiresAt    DateTime
-  consumedAt   DateTime?
-  attemptCount Int       @default(0)
-  requestIp    String?
-  requestId    String?
-  createdAt    DateTime  @default(now())
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  channel        String // email or phone
+  destination    String
+  codeHash       String?   // For email OTP (hashed code)
+  verificationId String?   // For phone OTP (VerifyNow verification ID)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  attemptCount   Int       @default(0)
+  requestIp      String?
+  requestId      String?
+  createdAt      DateTime  @default(now())
 
   @@index([userId, expiresAt])
 }
