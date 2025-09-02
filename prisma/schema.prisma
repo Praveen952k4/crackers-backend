@@ -70,7 +70,7 @@ model User {
   name              String
   email             String?  @unique
   phoneNumber       String   @unique
-  password          String
+  password          String?
   role              Role
   isBlacklisted     Boolean  @default(false)
   isFullyRegistered Boolean  @default(false)

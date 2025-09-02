@@ -56,6 +56,7 @@ const router = express.Router();
 router.post("/register", async (req, res) => {
   try {
     const { name, email, phoneNumber, type, role, password } = req.body;
+    const userRole = role.toLowerCase();
 
     // At least one of email or phone number is required
     if (
@@ -71,8 +72,11 @@ router.post("/register", async (req, res) => {
       return res.status(400).json({ message: "Name is required" });
     }
 
-    if (!password || password.trim() === "") {
-      return res.status(400).json({ message: "Password is required" });
+    // Password should only be required if NOT a customer
+    if (userRole !== "customer") {
+      if (!password || password.trim() === "") {
+        return res.status(400).json({ message: "Password is required" });
+      }
     }
 
     // Check for existing user with either email or phone
@@ -81,8 +85,7 @@ router.post("/register", async (req, res) => {
         OR: [
           ...(email && email.trim() !== "" ? [{ email: email.trim() }] : []),
           ...(phoneNumber && phoneNumber.trim() !== ""
-            ? [{ phoneNumber: phoneNumber.trim() }]
-            : []),
+            ? [{ phoneNumber: phoneNumber.trim() }]: []),
         ],
       },
       select: { id: true },
@@ -91,7 +94,11 @@ router.post("/register", async (req, res) => {
     if (existing)
       return res.status(400).json({ message: "User already exists" });
 
-    const hashedPassword = await bcrypt.hash(password.trim(), 10); // Use the provided password
+    // Hash password only if provided
+    let hashedPassword = null;
+    if (password && password.trim() !== "") {
+      hashedPassword = await bcrypt.hash(password.trim(), 10);
+    }
 
     const created = await prisma.user.create({
       data: {
@@ -100,14 +107,14 @@ router.post("/register", async (req, res) => {
         phoneNumber:
           phoneNumber && phoneNumber.trim() !== "" ? phoneNumber.trim() : null,
         password: hashedPassword,
-        role,
+        role: userRole,
         isFullyRegistered: false,
       },
       select: { id: true, role: true },
     });
 
     // Create role-specific profile
-    if (role === "customer") {
+    if (userRole === "customer") {
       await prisma.customer.create({
         data: {
           id: created.id,
@@ -117,7 +124,7 @@ router.post("/register", async (req, res) => {
               : null, // Default to phone number
         },
       });
-    } else if (role === "supplier") {
+    } else if (userRole === "supplier") {
       await prisma.supplier.create({
         data: {
           id: created.id,
@@ -127,7 +134,7 @@ router.post("/register", async (req, res) => {
           brandsProvided: [],
         },
       });
-    } else if (role === "transporter") {
+    } else if (userRole === "transporter") {
       await prisma.transporter.create({
         data: {
           id: created.id,
@@ -145,6 +152,7 @@ router.post("/register", async (req, res) => {
     res.status(500).json({ message: "Server error", error: err.message });
   }
 });
+
 
 // Login
 router.post("/login", async (req, res) => {
