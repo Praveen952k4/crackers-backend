@@ -67,7 +67,7 @@ enum NoticeStatus {
 // Base User table for authentication and basic info
 model User {
   id                String   @id @default(uuid())
-  name              String
+  name              String?
   email             String?  @unique
   phoneNumber       String   @unique
   password          String?
