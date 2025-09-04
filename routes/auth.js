@@ -245,9 +245,16 @@ router.post("/request-otp", async (req, res) => {
         ],
       },
     });
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
+      if (!user) {
+      user = await prisma.user.create({
+      data: {
+        email: type === "email" ? destination : null,
+        phoneNumber: type === "phone" ? destination : null,
+        isBlacklisted: false, // default
+        role: "customer",
+      },
+  });
+}
     if (user.isBlacklisted) {
       return res.status(403).json({ message: "User is blacklisted" });
     }
