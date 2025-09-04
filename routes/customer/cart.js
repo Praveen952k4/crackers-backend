@@ -517,15 +517,19 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
         isActive: true,
         startDate: { lte: now },
         endDate: { gte: now },
-        OR: [
-          { usageLimit: -1 },
-          { usageLimit: { gt: prisma.coupon.fields.usedCount } },
-        ],
+        // OR: [
+        //   { usageLimit: -1 },
+        //   { usageLimit: { gt: prisma.coupon.fields.usedCount } },
+        // ],
       },
     });
 
-    if (!coupon)
+    // if (!coupon)
+    //   return res.status(400).json({ message: "Invalid or expired coupon" });
+    
+    if (!coupon || (coupon.usageLimit !== -1 && coupon.usedCount >= coupon.usageLimit)) {
       return res.status(400).json({ message: "Invalid or expired coupon" });
+    }
 
     // Get cart
     const cart = await prisma.cart.findFirst({
