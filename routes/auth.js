@@ -225,11 +225,11 @@ router.post("/logout", (req, res) => {
 // Request OTP for login
 router.post("/request-otp", async (req, res) => {
   try {
-    const { type, destination, countryCode = "91" } = req.body;
-    if (!type || !destination) {
+    const { type, destination, countryCode = "91", name } = req.body;
+    if (!type || !destination || !name) {
       return res
         .status(400)
-        .json({ message: "Type and destination are required" });
+        .json({ message: "Type, destination and name are required" });
     }
     if (type !== "email" && type !== "phone") {
       return res
@@ -237,7 +237,7 @@ router.post("/request-otp", async (req, res) => {
         .json({ message: "Invalid type. Must be email or phone" });
     }
     // Find user by email or phone
-    const user = await prisma.user.findFirst({
+    let user = await prisma.user.findFirst({
       where: {
         OR: [
           { email: type === "email" ? destination : undefined },
@@ -245,16 +245,17 @@ router.post("/request-otp", async (req, res) => {
         ],
       },
     });
-      if (!user) {
+    if (!user) {
       user = await prisma.user.create({
       data: {
+        name: name,
         email: type === "email" ? destination : null,
         phoneNumber: type === "phone" ? destination : null,
         isBlacklisted: false, // default
         role: "customer",
-      },
-  });
-}
+        },
+      });
+    }
     if (user.isBlacklisted) {
       return res.status(403).json({ message: "User is blacklisted" });
     }
