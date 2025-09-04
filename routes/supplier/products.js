@@ -195,4 +195,44 @@ router.delete("/:productId/price", auth, requireSupplier, async (req, res) => {
   }
 });
 
+// Get all product categories
+router.get("/categories", auth, requireSupplier, async (req, res) => {
+  try {
+    const { page = 1, limit = 10, search } = req.query;
+    const where = {
+      ...(search
+        ? {
+            name: { contains: search, mode: "insensitive" },
+          }
+        : {}),
+    };
+
+    const [categories, total] = await Promise.all([
+      prisma.productCategory.findMany({
+        where,
+        include: {
+          _count: {
+            select: {
+              products: true,
+            },
+          },
+        },
+        orderBy: { name: "asc" },
+        take: Number(limit),
+        skip: (Number(page) - 1) * Number(limit),
+      }),
+      prisma.productCategory.count({ where }),
+    ]);
+
+    res.json({
+      categories,
+      totalPages: Math.ceil(total / limit),
+      currentPage: parseInt(page),
+      total,
+    });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
 module.exports = router;
