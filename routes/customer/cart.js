@@ -807,7 +807,11 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
       },
       include: {
         supplier: {
-          include: {
+          select: {
+            shopAddress: true,
+            activeYears: true,
+            brandsProvided: true,
+            rating: true,
             user: {
               select: {
                 id: true,
@@ -825,6 +829,7 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
       },
     });
 
+
     // Group by supplier
     const supplierMap = {};
     supplierPrices.forEach((sp) => {
@@ -833,12 +838,16 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
           id: sp.supplier.user.id,
           name: sp.supplier.user.name,
           shopName: sp.supplier.shopName,
+          activeYears: sp.supplier.activeYears,
+          brands: sp.supplier.brandsProvided,
           rating: sp.supplier.rating,
+          shopAddress: sp.supplier.shopAddress,
           productCount: 0,
           products: {},
           totalPrice: 0,
         };
       }
+      console.log(sp.supplier.brandsProvided);
 
       supplierMap[sp.supplierId].products[sp.productId] = {
         id: sp.productId,
@@ -868,6 +877,9 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
           rating: supplier.rating,
           totalPrice: supplier.totalPrice,
           products: Object.values(supplier.products),
+          shopAddress: supplier.shopAddress,
+          activeYears: supplier.activeYears,
+          brands: supplier.brands,
         };
       })
       .sort((a, b) => a.totalPrice - b.totalPrice); // Sort by lowest price first

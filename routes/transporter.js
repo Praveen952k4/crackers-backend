@@ -285,6 +285,7 @@ router.patch(
         await prisma.order.update({
           where: { id: existingDelivery.orderId },
           data: {
+            status: 'delivered',
             paymentMode: paymentMode,
             paymentStatus: "paid",
           },

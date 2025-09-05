@@ -226,10 +226,10 @@ router.post("/logout", (req, res) => {
 router.post("/request-otp", async (req, res) => {
   try {
     const { type, destination, countryCode = "91", name } = req.body;
-    if (!type || !destination || !name) {
+    if (!type || !destination) {
       return res
         .status(400)
-        .json({ message: "Type, destination and name are required" });
+        .json({ message: "Type and destination are required" });
     }
     if (type !== "email" && type !== "phone") {
       return res
