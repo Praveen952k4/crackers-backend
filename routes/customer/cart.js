@@ -801,33 +801,35 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
 
     // Find suppliers who have all products
     const supplierPrices = await prisma.supplierPrice.findMany({
-      where: {
-        productId: { in: productIds },
-        isAvailable: true,
-      },
-      include: {
-        supplier: {
-          select: {
-            shopAddress: true,
-            activeYears: true,
-            brandsProvided: true,
-            rating: true,
-            user: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-        },
-        product: {
+  where: {
+    productId: { in: productIds },
+    isAvailable: true,
+  },
+  include: {
+    supplier: {
+      select: {
+        shopAddress: true,
+        activeYears: true,
+        brandsProvided: true,
+        rating: true,
+        offers: true, // 👈 fetch offers JSON
+        user: {
           select: {
             id: true,
             name: true,
           },
         },
       },
-    });
+    },
+    product: {
+      select: {
+        id: true,
+        name: true,
+      },
+    },
+  },
+});
+
 
 
     // Group by supplier
@@ -835,17 +837,19 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
     supplierPrices.forEach((sp) => {
       if (!supplierMap[sp.supplierId]) {
         supplierMap[sp.supplierId] = {
-          id: sp.supplier.user.id,
-          name: sp.supplier.user.name,
-          shopName: sp.supplier.shopName,
-          activeYears: sp.supplier.activeYears,
-          brands: sp.supplier.brandsProvided,
-          rating: sp.supplier.rating,
-          shopAddress: sp.supplier.shopAddress,
-          productCount: 0,
-          products: {},
-          totalPrice: 0,
-        };
+        id: sp.supplier.user.id,
+        name: sp.supplier.user.name,
+        shopName: sp.supplier.shopName,
+        activeYears: sp.supplier.activeYears,
+        brands: sp.supplier.brandsProvided,
+        rating: sp.supplier.rating,
+        shopAddress: sp.supplier.shopAddress,
+        offers: sp.supplier.offers, // 👈 add here
+        productCount: 0,
+        products: {},
+        totalPrice: 0,
+      };
+
       }
       console.log(sp.supplier.brandsProvided);
 
@@ -870,17 +874,19 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
           }
         });
 
-        return {
-          id: supplier.id,
-          name: supplier.name,
-          shopName: supplier.shopName,
-          rating: supplier.rating,
-          totalPrice: supplier.totalPrice,
-          products: Object.values(supplier.products),
-          shopAddress: supplier.shopAddress,
-          activeYears: supplier.activeYears,
-          brands: supplier.brands,
-        };
+      return {
+        id: supplier.id,
+        name: supplier.name,
+        shopName: supplier.shopName,
+        rating: supplier.rating,
+        totalPrice: supplier.totalPrice,
+        products: Object.values(supplier.products),
+        shopAddress: supplier.shopAddress,
+        activeYears: supplier.activeYears,
+        brands: supplier.brands,
+        offers: supplier.offers, // 👈 add here
+      };
+
       })
       .sort((a, b) => a.totalPrice - b.totalPrice); // Sort by lowest price first
 

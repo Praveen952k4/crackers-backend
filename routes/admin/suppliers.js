@@ -148,15 +148,17 @@ router.post("/", auth, requireAdmin, async (req, res) => {
 router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
   try {
     const {
-      name,
-      email,
-      phoneNumber,
-      shopName,
-      shopAddress,
-      activeYears,
-      brandsProvided,
-      isBlacklisted,
-    } = req.body;
+    name,
+    email,
+    phoneNumber,
+    shopName,
+    shopAddress,
+    activeYears,
+    brandsProvided,
+    isBlacklisted,
+    offers, // 👈 add this
+  } = req.body;
+
 
     const result = await prisma.$transaction(async (prisma) => {
       const user = await prisma.user.update({
@@ -177,8 +179,10 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
           shopAddress,
           activeYears: activeYears ? parseInt(activeYears) : undefined,
           brandsProvided: brandsProvided || undefined,
+          offers: offers || undefined, // 👈 add this
         },
       });
+
 
       return { user, supplier };
     });

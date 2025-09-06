@@ -113,9 +113,11 @@ model Supplier {
   rating         Float?
   productPrices  SupplierPrice[]
   orders         OrderItem[]
+  offers Json[]          // 👈 new column
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
+
 
 // Transporter specific details
 model Transporter {
