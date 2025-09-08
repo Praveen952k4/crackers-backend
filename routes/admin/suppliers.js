@@ -148,55 +148,51 @@ router.post("/", auth, requireAdmin, async (req, res) => {
 router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
   try {
     const {
-    name,
-    email,
-    phoneNumber,
-    shopName,
-    shopAddress,
-    activeYears,
-    brandsProvided,
-    isBlacklisted,
-    offers, // 👈 add this
-  } = req.body;
+      name,
+      email,
+      phoneNumber,
+      shopName,
+      shopAddress,
+      activeYears,
+      brandsProvided,
+      isBlacklisted,
+      offers,
+    } = req.body;
 
-
-    const result = await prisma.$transaction(async (prisma) => {
-      const user = await prisma.user.update({
+    const result = await prisma.$transaction(async (prismaTx) => {
+      const user = await prismaTx.user.update({
         where: { id: req.params.supplierId },
         data: {
           name,
           email,
           phoneNumber,
-          isBlacklisted:
-            isBlacklisted !== undefined ? isBlacklisted : undefined,
+          isBlacklisted: isBlacklisted !== undefined ? isBlacklisted : undefined,
         },
       });
 
-      const supplier = await prisma.supplier.update({
+      const supplier = await prismaTx.supplier.update({
         where: { id: req.params.supplierId },
         data: {
           shopName,
           shopAddress,
-          activeYears: activeYears ? parseInt(activeYears) : undefined,
+          activeYears: activeYears !== undefined ? parseInt(activeYears) : undefined,
           brandsProvided: brandsProvided || undefined,
-          offers: offers || undefined, // 👈 add this
+          offers: Array.isArray(offers) ? offers : undefined,
         },
       });
-
 
       return { user, supplier };
     });
 
     res.json({
       message: "Supplier updated successfully",
-      supplier: {
-        ...result.user,
-        supplier: result.supplier,
-      },
+      user: result.user,
+      supplier: result.supplier,
     });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
+
 
 module.exports = router;
