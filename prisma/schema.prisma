@@ -106,11 +106,11 @@ model Customer {
 model Supplier {
   id             String          @id
   user           User            @relation(fields: [id], references: [id])
-  shopName       String?
+  shopName       String
   shopAddress    String
   activeYears    Int
   brandsProvided String[]
-  shop_quality   String
+  shop_quality   String?
   productPrices  SupplierPrice[]
   orders         OrderItem[]
   offers         String[]        // 👈 new column
