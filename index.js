@@ -8,6 +8,7 @@ const { prisma } = require("./lib/prisma");
 // Import routes
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
+
 const accountRoutes = require("./routes/account");
 // Import supplier routes from the index file
 const supplierRoutes = require("./routes/supplier");
