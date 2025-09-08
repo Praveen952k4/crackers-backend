@@ -110,7 +110,7 @@ model Supplier {
   shopAddress    String
   activeYears    Int
   brandsProvided String[]
-  Shop_quality   String
+  shop_quality   String
   productPrices  SupplierPrice[]
   orders         OrderItem[]
   offers         String[]        // 👈 new column
