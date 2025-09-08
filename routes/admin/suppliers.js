@@ -193,6 +193,43 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
+// Delete supplier
+
+router.delete("/:supplierId", auth, requireAdmin, async (req, res) => {
+  try {
+    const supplierId = req.params.supplierId;
+
+    const result = await prisma.$transaction(async (prismaTx) => {
+      // First, delete the Supplier record
+      const supplier = await prismaTx.supplier.delete({
+        where: { id: supplierId },
+      });
+
+      // Then, delete the User record
+      const user = await prismaTx.user.delete({
+        where: { id: supplierId },
+      });
+
+      return { user, supplier };
+    });
+
+    res.json({
+      message: "Supplier deleted successfully",
+      user: result.user,
+      supplier: result.supplier,
+    });
+  } catch (error) {
+    // Handle foreign key errors
+    if (error.code === "P2003") {
+      return res.status(400).json({
+        message: "Cannot delete supplier: related records exist.",
+        error: error.message,
+      });
+    }
+
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
 
 
 module.exports = router;
