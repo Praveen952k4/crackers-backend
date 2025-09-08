@@ -113,7 +113,7 @@ model Supplier {
   rating         Float?
   productPrices  SupplierPrice[]
   orders         OrderItem[]
-  offers Json[]          // 👈 new column
+  offers         String[]        // 👈 new column
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
