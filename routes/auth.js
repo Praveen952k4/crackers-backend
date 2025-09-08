@@ -223,21 +223,20 @@ router.post("/logout", (req, res) => {
 });
 
 // Request OTP for login
-router.post("/request-otp", async (req, res) => {
+// OTP for Registration (new user)
+router.post("/register-request-otp", async (req, res) => {
   try {
     const { type, destination, countryCode = "91", name } = req.body;
+
     if (!type || !destination) {
-      return res
-        .status(400)
-        .json({ message: "Type and destination are required" });
+      return res.status(400).json({ message: "Type and destination are required" });
     }
     if (type !== "email" && type !== "phone") {
-      return res
-        .status(400)
-        .json({ message: "Invalid type. Must be email or phone" });
+      return res.status(400).json({ message: "Invalid type. Must be email or phone" });
     }
-    // Find user by email or phone
-    let user = await prisma.user.findFirst({
+
+    // Check if user already exists
+    const existingUser = await prisma.user.findFirst({
       where: {
         OR: [
           { email: type === "email" ? destination : undefined },
@@ -245,64 +244,121 @@ router.post("/request-otp", async (req, res) => {
         ],
       },
     });
-    if (!user) {
-      user = await prisma.user.create({
+
+    if (existingUser) {
+      return res.status(400).json({ message: "User already exists, please login" });
+    }
+
+    // Create user
+    const user = await prisma.user.create({
       data: {
-        name: name,
+        name,
         email: type === "email" ? destination : null,
         phoneNumber: type === "phone" ? destination : null,
-        isBlacklisted: false, // default
+        isBlacklisted: false,
         role: "customer",
+      },
+    });
+
+    // OTP Logic
+    if (type === "phone") {
+      const result = await sendOtpVerifyNow({
+        countryCode,
+        mobileNumber: destination,
+        flowType: "SMS",
+      });
+
+      await prisma.otpCode.create({
+        data: {
+          userId: user.id,
+          channel: type,
+          destination,
+          verificationId: result.verificationId,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
         },
       });
-    }
-    if (user.isBlacklisted) {
-      return res.status(403).json({ message: "User is blacklisted" });
-    }
-    if (type === "phone") {
-      // Use VerifyNow for phone OTP
-      try {
-        const result = await sendOtpVerifyNow({
-          countryCode,
-          mobileNumber: destination,
-          flowType: "SMS",
-        });
 
-        // Store verificationId in database
-        await prisma.otpCode.create({
-          data: {
-            userId: user.id,
-            channel: type,
-            destination,
-            verificationId: result.verificationId,
-            expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes from now
-          },
-        });
-
-        res.json({
-          message: "OTP sent successfully",
-          // Don't send verificationId to frontend
-        });
-      } catch (err) {
-        res
-          .status(500)
-          .json({ message: "Failed to send OTP", error: err.message });
-      }
+      return res.json({ message: "OTP sent for registration" });
     } else {
-      // Email OTP (existing logic)
       const otp = generateOTP();
-      await createOTPRecord(user.id, type, destination, otp);
+      await createOTPRecord(user.id, type, destination, otp, "registration");
       const sendResult = sendOTP(type, destination, otp);
-      res.json({
-        message: "OTP sent successfully",
+
+      return res.json({
+        message: "OTP sent for registration",
         ...(sendResult.devMode && { dev: sendResult.devMode }),
       });
     }
   } catch (err) {
-    console.error("OTP Request Error:", err);
+    console.error("Registration OTP Error:", err);
     res.status(500).json({ message: "Server error", error: err.message });
   }
 });
+// OTP for Login (existing user)
+router.post("/verify-request-otp", async (req, res) => {
+  try {
+    const { type, destination, countryCode = "91" } = req.body;
+
+    if (!type || !destination) {
+      return res.status(400).json({ message: "Type and destination are required" });
+    }
+    if (type !== "email" && type !== "phone") {
+      return res.status(400).json({ message: "Invalid type. Must be email or phone" });
+    }
+
+    // Must be existing user
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: type === "email" ? destination : undefined },
+          { phoneNumber: type === "phone" ? destination : undefined },
+        ],
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found, please register" });
+    }
+
+    if (user.isBlacklisted) {
+      return res.status(403).json({ message: "User is blacklisted" });
+    }
+
+    // OTP Logic
+    if (type === "phone") {
+      const result = await sendOtpVerifyNow({
+        countryCode,
+        mobileNumber: destination,
+        flowType: "SMS",
+      });
+
+      await prisma.otpCode.create({
+        data: {
+          userId: user.id,
+          channel: type,
+          destination,
+          verificationId: result.verificationId,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        },
+      });
+
+      return res.json({ message: "OTP sent for login" });
+    } else {
+      const otp = generateOTP();
+      await createOTPRecord(user.id, type, destination, otp, "login");
+      const sendResult = sendOTP(type, destination, otp);
+
+      return res.json({
+        message: "OTP sent for login",
+        ...(sendResult.devMode && { dev: sendResult.devMode }),
+      });
+    }
+  } catch (err) {
+    console.error("Login OTP Error:", err);
+    res.status(500).json({ message: "Server error", error: err.message });
+  }
+});
+
 
 // Verify OTP and login
 router.post("/verify-otp", async (req, res) => {
