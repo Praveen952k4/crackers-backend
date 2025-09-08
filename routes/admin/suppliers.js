@@ -32,19 +32,24 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     const [suppliers, total] = await Promise.all([
       prisma.supplier.findMany({
         where,
-        include: {
+        select: {
+          id: true,
+          shopAddress: true,
+          shopName: true,
+          activeYears: true,
+          brandsProvided: true,
           user: {
             select: {
               id: true,
               name: true,
               email: true,
               phoneNumber: true,
-              isActive: true,
+              // isActive: true,
               isBlacklisted: true,
               createdAt: true,
             },
           },
-          supplierPrices: {
+          productPrices: {
             select: {
               price: true,
               isAvailable: true,
