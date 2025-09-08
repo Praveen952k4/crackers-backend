@@ -38,6 +38,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
           shopName: true,
           activeYears: true,
           brandsProvided: true,
+          shopQuality: true,
           user: {
             select: {
               id: true,
@@ -96,6 +97,8 @@ router.post("/", auth, requireAdmin, async (req, res) => {
       shopAddress,
       activeYears,
       brandsProvided,
+      shopQuality,
+      rating
     } = req.body;
 
     // Check for existing user
@@ -131,6 +134,8 @@ router.post("/", auth, requireAdmin, async (req, res) => {
           shopAddress,
           activeYears: parseInt(activeYears) || 0,
           brandsProvided: brandsProvided || [],
+          shopQuality: shopQuality,
+          rating: Number(rating)
         },
       });
 
@@ -162,6 +167,7 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
       brandsProvided,
       isBlacklisted,
       offers,
+      shopQuality
     } = req.body;
 
     const result = await prisma.$transaction(async (prismaTx) => {
