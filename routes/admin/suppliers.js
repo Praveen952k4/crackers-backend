@@ -32,19 +32,24 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     const [suppliers, total] = await Promise.all([
       prisma.supplier.findMany({
         where,
-        include: {
+        select: {
+          id: true,
+          shopAddress: true,
+          shopName: true,
+          activeYears: true,
+          brandsProvided: true,
           user: {
             select: {
               id: true,
               name: true,
               email: true,
               phoneNumber: true,
-              isActive: true,
+              // isActive: true,
               isBlacklisted: true,
               createdAt: true,
             },
           },
-          supplierPrices: {
+          productPrices: {
             select: {
               price: true,
               isAvailable: true,
@@ -148,17 +153,16 @@ router.post("/", auth, requireAdmin, async (req, res) => {
 router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
   try {
     const {
-    name,
-    email,
-    phoneNumber,
-    shopName,
-    shopAddress,
-    activeYears,
-    brandsProvided,
-    isBlacklisted,
-    offers, // 👈 add this
-  } = req.body;
-
+      name,
+      email,
+      phoneNumber,
+      shopName,
+      shopAddress,
+      activeYears,
+      brandsProvided,
+      isBlacklisted,
+      offers, 
+    } = req.body;
 
     const result = await prisma.$transaction(async (prisma) => {
       const user = await prisma.user.update({
@@ -179,7 +183,7 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
           shopAddress,
           activeYears: activeYears ? parseInt(activeYears) : undefined,
           brandsProvided: brandsProvided || undefined,
-          offers: offers || undefined, // 👈 add this
+          offers: offers || undefined, 
         },
       });
 
