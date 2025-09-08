@@ -32,24 +32,19 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     const [suppliers, total] = await Promise.all([
       prisma.supplier.findMany({
         where,
-        select: {
-          id: true,
-          shopAddress: true,
-          shopName: true,
-          activeYears: true,
-          brandsProvided: true,
+        include: {
           user: {
             select: {
               id: true,
               name: true,
               email: true,
               phoneNumber: true,
-              // isActive: true,
+              isActive: true,
               isBlacklisted: true,
               createdAt: true,
             },
           },
-          productPrices: {
+          supplierPrices: {
             select: {
               price: true,
               isAvailable: true,
@@ -161,19 +156,11 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
       activeYears,
       brandsProvided,
       isBlacklisted,
-<<<<<<< HEAD
       offers,
     } = req.body;
 
     const result = await prisma.$transaction(async (prismaTx) => {
       const user = await prismaTx.user.update({
-=======
-      offers, 
-    } = req.body;
-
-    const result = await prisma.$transaction(async (prisma) => {
-      const user = await prisma.user.update({
->>>>>>> 2f09b1d348b6c9f035f89e75a040fadbc6c6a1a3
         where: { id: req.params.supplierId },
         data: {
           name,
@@ -190,11 +177,7 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
           shopAddress,
           activeYears: activeYears !== undefined ? parseInt(activeYears) : undefined,
           brandsProvided: brandsProvided || undefined,
-<<<<<<< HEAD
           offers: Array.isArray(offers) ? offers : undefined,
-=======
-          offers: offers || undefined, 
->>>>>>> 2f09b1d348b6c9f035f89e75a040fadbc6c6a1a3
         },
       });
 
