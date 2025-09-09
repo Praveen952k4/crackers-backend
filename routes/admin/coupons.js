@@ -111,7 +111,10 @@ router.patch("/:couponId/toggle", auth, requireAdmin, async (req, res) => {
 
     const coupon = await prisma.coupon.update({
       where: { id: req.params.couponId },
-      data: { isActive: !existing.isActive },
+      data: { 
+        isActive: !existing.isActive,
+        startDate: new Date() 
+      },
     });
     res.json({ message: "Coupon status updated", coupon });
   } catch (error) {
