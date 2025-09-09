@@ -119,4 +119,29 @@ router.patch("/:couponId/toggle", auth, requireAdmin, async (req, res) => {
   }
 });
 
+// delete Coupon
+router.delete("/:couponId", auth, requireAdmin, async (req, res) => {
+  try {
+    const { couponId } = req.params;
+
+    // Optional: Check if coupon exists before deleting
+    const coupon = await prisma.coupon.findUnique({
+      where: { id: couponId },
+    });
+
+    if (!coupon) {
+      return res.status(404).json({ message: "Coupon not found" });
+    }
+
+    // Hard delete
+    await prisma.coupon.delete({
+      where: { id: couponId },
+    });
+
+    res.json({ message: "Coupon deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
 module.exports = router;
