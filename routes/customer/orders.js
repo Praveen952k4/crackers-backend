@@ -1,6 +1,8 @@
 const express = require("express");
 const { auth, requireCustomer } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
+const pdfGenerator = require("../../utils/pdfGenerator");
+const simplePdfGenerator = require("../../utils/simplePdfGenerator");
 
 const router = express.Router();
 
@@ -95,6 +97,174 @@ router.get("/:orderId", auth, requireCustomer, async (req, res) => {
     res.json(order);
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Preview invoice HTML (for development/debugging)
+router.get(
+  "/:orderId/invoice/preview",
+  auth,
+  requireCustomer,
+  async (req, res) => {
+    try {
+      const order = await prisma.order.findUnique({
+        where: {
+          id: req.params.orderId,
+          customerUserId: req.user.userId,
+        },
+        include: {
+          items: {
+            include: {
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  description: true,
+                  image: true,
+                  productCategory: {
+                    select: {
+                      id: true,
+                      name: true,
+                    },
+                  },
+                  originalMRP: true,
+                },
+              },
+              supplier: {
+                select: {
+                  shopName: true,
+                  shopAddress: true,
+                  activeYears: true,
+                  brandsProvided: true,
+                  rating: true,
+                },
+              },
+            },
+          },
+          dropoffPoint: {
+            select: {
+              name: true,
+              address: true,
+              city: true,
+              state: true,
+              pincode: true,
+              contactNumber: true,
+            },
+          },
+        },
+      });
+
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      // Generate HTML preview
+      const fs = require("fs");
+      const path = require("path");
+      const templatePath = path.join(
+        __dirname,
+        "../../utils/templates/invoice-template.html"
+      );
+      const template = fs.readFileSync(templatePath, "utf-8");
+
+      const templateData = pdfGenerator.formatOrderData(order);
+      const html = pdfGenerator.renderTemplate(template, templateData);
+
+      res.setHeader("Content-Type", "text/html");
+      res.send(html);
+    } catch (error) {
+      console.error("Error generating invoice preview:", error);
+      res
+        .status(500)
+        .json({
+          message: "Error generating invoice preview",
+          error: error.message,
+        });
+    }
+  }
+);
+
+// Download invoice PDF
+router.get("/:orderId/invoice", auth, requireCustomer, async (req, res) => {
+  try {
+    const order = await prisma.order.findUnique({
+      where: {
+        id: req.params.orderId,
+        customerUserId: req.user.userId,
+      },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                image: true,
+                productCategory: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                originalMRP: true,
+              },
+            },
+            supplier: {
+              select: {
+                shopName: true,
+                shopAddress: true,
+                activeYears: true,
+                brandsProvided: true,
+                rating: true,
+              },
+            },
+          },
+        },
+        dropoffPoint: {
+          select: {
+            name: true,
+            address: true,
+            city: true,
+            state: true,
+            pincode: true,
+            contactNumber: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    // Generate PDF (try advanced generator first, fallback to simple)
+    let pdfBuffer;
+    try {
+      pdfBuffer = await pdfGenerator.generateInvoicePDF(order);
+    } catch (error) {
+      console.warn(
+        "Advanced PDF generator failed, using simple generator:",
+        error.message
+      );
+      pdfBuffer = await simplePdfGenerator.generateInvoicePDF(order);
+    }
+
+    // Set response headers for PDF download
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="invoice-${order.orderCode}.pdf"`
+    );
+    res.setHeader("Content-Length", pdfBuffer.length);
+
+    // Send PDF buffer
+    res.send(pdfBuffer);
+  } catch (error) {
+    console.error("Error generating invoice:", error);
+    res
+      .status(500)
+      .json({ message: "Error generating invoice", error: error.message });
   }
 });
 

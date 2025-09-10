@@ -1,6 +1,8 @@
 const express = require("express");
 const { auth, requireAdmin } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
+const pdfGenerator = require("../../utils/pdfGenerator");
+const simplePdfGenerator = require("../../utils/simplePdfGenerator");
 
 const router = express.Router();
 
@@ -87,6 +89,89 @@ router.patch("/:orderId/status", auth, requireAdmin, async (req, res) => {
     res.json({ message: "Order status updated", order });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Download invoice PDF for any order (admin access)
+router.get("/:orderId/invoice", auth, requireAdmin, async (req, res) => {
+  try {
+    const order = await prisma.order.findUnique({
+      where: {
+        id: req.params.orderId,
+      },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                image: true,
+                productCategory: {
+                  select: {
+                    id: true,
+                    name: true,
+                  },
+                },
+                originalMRP: true,
+              },
+            },
+            supplier: {
+              select: {
+                shopName: true,
+                shopAddress: true,
+                activeYears: true,
+                brandsProvided: true,
+                rating: true,
+              },
+            },
+          },
+        },
+        dropoffPoint: {
+          select: {
+            name: true,
+            address: true,
+            city: true,
+            state: true,
+            pincode: true,
+            contactNumber: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    // Generate PDF (try advanced generator first, fallback to simple)
+    let pdfBuffer;
+    try {
+      pdfBuffer = await pdfGenerator.generateInvoicePDF(order);
+    } catch (error) {
+      console.warn(
+        "Advanced PDF generator failed, using simple generator:",
+        error.message
+      );
+      pdfBuffer = await simplePdfGenerator.generateInvoicePDF(order);
+    }
+
+    // Set response headers for PDF download
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="invoice-${order.orderCode}.pdf"`
+    );
+    res.setHeader("Content-Length", pdfBuffer.length);
+
+    // Send PDF buffer
+    res.send(pdfBuffer);
+  } catch (error) {
+    console.error("Error generating invoice:", error);
+    res
+      .status(500)
+      .json({ message: "Error generating invoice", error: error.message });
   }
 });
 

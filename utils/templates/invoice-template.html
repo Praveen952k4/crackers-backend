@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Invoice - {{orderCode}}</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Arial", sans-serif;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #333;
+        background: #fff;
+      }
+
+      .invoice-container {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+        background: #fff;
+      }
+
+      .header {
+        border-bottom: 3px solid #e74c3c;
+        padding-bottom: 20px;
+        margin-bottom: 30px;
+      }
+
+      .company-info {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .company-logo {
+        font-size: 28px;
+        font-weight: bold;
+        color: #e74c3c;
+      }
+
+      .invoice-title {
+        text-align: right;
+      }
+
+      .invoice-title h1 {
+        font-size: 36px;
+        color: #2c3e50;
+        margin-bottom: 5px;
+      }
+
+      .invoice-number {
+        font-size: 16px;
+        color: #7f8c8d;
+      }
+
+      .invoice-details {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 30px;
+      }
+
+      .bill-to,
+      .invoice-info {
+        width: 48%;
+      }
+
+      .bill-to h3,
+      .invoice-info h3 {
+        color: #2c3e50;
+        margin-bottom: 10px;
+        font-size: 16px;
+        text-transform: uppercase;
+      }
+
+      .customer-details,
+      .invoice-meta {
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 5px;
+      }
+
+      .items-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 30px;
+      }
+
+      .items-table th {
+        background: #34495e;
+        color: white;
+        padding: 12px;
+        text-align: left;
+        font-weight: bold;
+      }
+
+      .items-table td {
+        padding: 12px;
+        border-bottom: 1px solid #ecf0f1;
+      }
+
+      .items-table tbody tr:hover {
+        background: #f8f9fa;
+      }
+
+      .text-right {
+        text-align: right;
+      }
+
+      .text-center {
+        text-align: center;
+      }
+
+      .totals {
+        margin-left: auto;
+        width: 300px;
+      }
+
+      .totals table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      .totals td {
+        padding: 8px 12px;
+        border-bottom: 1px solid #ecf0f1;
+      }
+
+      .totals .total-row {
+        background: #2c3e50;
+        color: white;
+        font-weight: bold;
+        font-size: 16px;
+      }
+
+      .footer {
+        margin-top: 40px;
+        padding-top: 20px;
+        border-top: 2px solid #ecf0f1;
+        text-align: center;
+        color: #7f8c8d;
+      }
+
+      .status-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: bold;
+        text-transform: uppercase;
+      }
+
+      .status-pending {
+        background: #f39c12;
+        color: white;
+      }
+      .status-confirmed {
+        background: #3498db;
+        color: white;
+      }
+      .status-packed {
+        background: #9b59b6;
+        color: white;
+      }
+      .status-dispatched {
+        background: #e67e22;
+        color: white;
+      }
+      .status-delivered {
+        background: #27ae60;
+        color: white;
+      }
+      .status-cancelled {
+        background: #e74c3c;
+        color: white;
+      }
+
+      .payment-pending {
+        background: #f39c12;
+        color: white;
+      }
+      .payment-paid {
+        background: #27ae60;
+        color: white;
+      }
+      .payment-failed {
+        background: #e74c3c;
+        color: white;
+      }
+
+      @media print {
+        .invoice-container {
+          padding: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="invoice-container">
+      <!-- Header -->
+      <div class="header">
+        <div class="company-info">
+          <div class="company-logo">🎆 CrackersCraze</div>
+          <div class="invoice-title">
+            <h1>INVOICE</h1>
+            <div class="invoice-number">#{{orderCode}}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Invoice Details -->
+      <div class="invoice-details">
+        <div class="bill-to">
+          <h3>Bill To:</h3>
+          <div class="customer-details">
+            <strong>{{customerName}}</strong><br />
+            {{#customerEmail}}Email: {{customerEmail}}<br />{{/customerEmail}}
+            Phone: {{customerMobile}}<br />
+            {{#customerWhatsapp}}WhatsApp: {{customerWhatsapp}}<br />{{/customerWhatsapp}}
+            <br />
+            <strong>Delivery Address:</strong><br />
+            {{deliveryAddress}} {{#dropoffPoint}}<br />
+            <strong>Dropoff Point:</strong><br />
+            {{dropoffPoint.name}}<br />
+            {{dropoffPoint.address}}, {{dropoffPoint.city}}<br />
+            {{dropoffPoint.state}} - {{dropoffPoint.pincode}} {{/dropoffPoint}}
+          </div>
+        </div>
+        <div class="invoice-info">
+          <h3>Invoice Info:</h3>
+          <div class="invoice-meta">
+            <strong>Invoice Date:</strong> {{invoiceDate}}<br />
+            <strong>Order Status:</strong>
+            <span class="status-badge status-{{status}}">{{status}}</span><br />
+            <strong>Payment Status:</strong>
+            <span class="status-badge payment-{{paymentStatus}}"
+              >{{paymentStatus}}</span
+            ><br />
+            {{#paymentMode}}<strong>Payment Mode:</strong>
+            {{paymentMode}}<br />{{/paymentMode}} {{#notes}} <br /><strong
+              >Notes:</strong
+            ><br />
+            {{notes}} {{/notes}}
+          </div>
+        </div>
+      </div>
+
+      <!-- Items Table -->
+      <table class="items-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Category</th>
+            <th class="text-center">Qty</th>
+            <th class="text-right">Unit Price</th>
+            <th class="text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#items}}
+          <tr>
+            <td>
+              <strong>{{product.name}}</strong>
+              {{#product.description}}<br /><small
+                >{{product.description}}</small
+              >{{/product.description}}
+            </td>
+            <td>{{product.productCategory.name}}</td>
+            <td class="text-center">{{quantity}}</td>
+            <td class="text-right">₹{{price}}</td>
+            <td class="text-right">₹{{itemTotal}}</td>
+          </tr>
+          {{/items}}
+        </tbody>
+      </table>
+
+      <!-- Totals -->
+      <div class="totals">
+        <table>
+          <tr>
+            <td><strong>Subtotal:</strong></td>
+            <td class="text-right">₹{{subtotal}}</td>
+          </tr>
+          {{#couponCode}}
+          <tr>
+            <td><strong>Coupon ({{couponCode}}):</strong></td>
+            <td class="text-right">-₹{{discount}}</td>
+          </tr>
+          {{/couponCode}}
+          <tr class="total-row">
+            <td><strong>Total Amount:</strong></td>
+            <td class="text-right">₹{{totalAmount}}</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Supplier Info -->
+      {{#supplierInfo}}
+      <div
+        style="
+          margin-top: 30px;
+          padding: 15px;
+          background: #f8f9fa;
+          border-radius: 5px;
+        "
+      >
+        <h3 style="color: #2c3e50; margin-bottom: 10px">
+          Supplier Information:
+        </h3>
+        <strong>{{shopName}}</strong><br />
+        {{shopAddress}}<br />
+        Active Years: {{activeYears}}<br />
+        {{#brandsProvided}}Brands: {{brandsProvided}}{{/brandsProvided}}
+        {{#rating}}<br />Rating: ⭐ {{rating}}/5{{/rating}}
+      </div>
+      {{/supplierInfo}}
+
+      <!-- Footer -->
+      <div class="footer">
+        <p><strong>Thank you for your business!</strong></p>
+        <p>For any queries, please contact our customer support.</p>
+        <p style="margin-top: 10px; font-size: 12px">
+          Generated on {{generatedDate}} | This is a computer-generated invoice.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
