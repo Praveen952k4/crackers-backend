@@ -7,10 +7,11 @@ const router = express.Router();
 // Get all notices
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status, search } = req.query;
+    const { page = 1, limit = 10, status, type, search } = req.query;
 
     const where = {
       ...(status ? { status } : {}),
+      ...(type ? { type } : {}),
       ...(search
         ? {
             OR: [
@@ -46,14 +47,16 @@ router.get("/", auth, requireAdmin, async (req, res) => {
   }
 });
 
-// Get active notices for frontend
+// Get active notices for frontend (with optional type filtering)
 router.get("/active", async (req, res) => {
   try {
+    const { type } = req.query;
     const now = new Date();
 
     const notices = await prisma.notice.findMany({
       where: {
         status: "active",
+        ...(type ? { type } : {}),
         AND: [
           { startDate: { lte: now } },
           {
@@ -68,6 +71,44 @@ router.get("/active", async (req, res) => {
   } catch (error) {
     console.error("Error fetching active notices:", error);
     res.status(500).json({ error: "Failed to fetch active notices" });
+  }
+});
+
+// Get notices by type
+router.get("/by-type/:type", async (req, res) => {
+  try {
+    const { type } = req.params;
+    const { status = "active" } = req.query;
+
+    // Validate type
+    const validTypes = ["announcement", "offer", "flash", "update"];
+    if (!validTypes.includes(type)) {
+      return res.status(400).json({
+        error:
+          "Invalid type. Must be one of: announcement, offer, flash, update",
+      });
+    }
+
+    const now = new Date();
+
+    const notices = await prisma.notice.findMany({
+      where: {
+        type,
+        status,
+        AND: [
+          { startDate: { lte: now } },
+          {
+            OR: [{ endDate: null }, { endDate: { gte: now } }],
+          },
+        ],
+      },
+      orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+    });
+
+    res.json({ notices, type, count: notices.length });
+  } catch (error) {
+    console.error("Error fetching notices by type:", error);
+    res.status(500).json({ error: "Failed to fetch notices by type" });
   }
 });
 
@@ -94,17 +135,28 @@ router.get("/:id", auth, requireAdmin, async (req, res) => {
 // Create a new notice
 router.post("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { message, emoji, priority, status, startDate, endDate } = req.body;
+    const { message, emoji, type, priority, status, startDate, endDate } =
+      req.body;
 
     // Validation
     if (!message || message.trim() === "") {
       return res.status(400).json({ error: "Message is required" });
     }
 
+    // Validate type if provided
+    const validTypes = ["announcement", "offer", "flash", "update"];
+    if (type && !validTypes.includes(type)) {
+      return res.status(400).json({
+        error:
+          "Invalid type. Must be one of: announcement, offer, flash, update",
+      });
+    }
+
     const notice = await prisma.notice.create({
       data: {
         message,
         emoji: emoji || null,
+        type: type || "announcement",
         priority: priority || 0,
         status: status || "active",
         startDate: startDate ? new Date(startDate) : new Date(),
@@ -124,11 +176,21 @@ router.post("/", auth, requireAdmin, async (req, res) => {
 router.put("/:id", auth, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    const { message, emoji, priority, status, startDate, endDate } = req.body;
+    const { message, emoji, type, priority, status, startDate, endDate } =
+      req.body;
 
     // Validation
     if (!message || message.trim() === "") {
       return res.status(400).json({ error: "Message is required" });
+    }
+
+    // Validate type if provided
+    const validTypes = ["announcement", "offer", "flash", "update"];
+    if (type && !validTypes.includes(type)) {
+      return res.status(400).json({
+        error:
+          "Invalid type. Must be one of: announcement, offer, flash, update",
+      });
     }
 
     const existingNotice = await prisma.notice.findUnique({
@@ -144,6 +206,7 @@ router.put("/:id", auth, requireAdmin, async (req, res) => {
       data: {
         message,
         emoji: emoji || null,
+        type: type || existingNotice.type,
         priority: priority !== undefined ? priority : existingNotice.priority,
         status: status || existingNotice.status,
         startDate: startDate ? new Date(startDate) : existingNotice.startDate,
