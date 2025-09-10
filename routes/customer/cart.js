@@ -83,6 +83,7 @@ router.post("/add", auth, requireCustomer, async (req, res) => {
           selectedSupplierId: null,
           subtotal: null,
           totalAmount: null,
+          discount: null,
           // Keep the coupon code and dropoff point
         },
       });
@@ -150,6 +151,7 @@ router.delete(
             selectedSupplierId: null,
             subtotal: null,
             totalAmount: null,
+            discount: null,
             // Keep the coupon code and dropoff point
           },
         });
@@ -395,10 +397,62 @@ router.post("/select-supplier", auth, requireCustomer, async (req, res) => {
     let totalAmount = subtotal;
 
     if (cart.couponCode) {
-      // Logic for coupon discount calculation would go here
-      // For now, just using the existing discount if any
-      discount = cart.discount || 0;
-      totalAmount = subtotal - discount;
+      // Re-validate and recalculate coupon discount with new subtotal
+      const now = new Date();
+      const coupon = await prisma.coupon.findFirst({
+        where: {
+          code: cart.couponCode,
+          isActive: true,
+          startDate: { lte: now },
+          endDate: { gte: now },
+        },
+      });
+
+      if (
+        coupon &&
+        coupon.usageLimit !== -1 &&
+        coupon.usedCount >= coupon.usageLimit
+      ) {
+        // Coupon usage limit exceeded, remove it
+        await prisma.cart.update({
+          where: { id: cart.id },
+          data: {
+            couponCode: null,
+            discount: 0,
+          },
+        });
+        discount = 0;
+        totalAmount = subtotal;
+      } else if (coupon && subtotal >= coupon.minOrderAmount) {
+        if (coupon.discountType === "fixed") {
+          discount = coupon.discountValue;
+        } else if (coupon.discountType === "percentage") {
+          discount = (subtotal * coupon.discountValue) / 100;
+
+          // Apply max discount if specified
+          if (coupon.maxDiscount && discount > coupon.maxDiscount) {
+            discount = coupon.maxDiscount;
+          }
+        }
+
+        // Ensure discount doesn't exceed subtotal
+        if (discount > subtotal) {
+          discount = subtotal;
+        }
+
+        totalAmount = subtotal - discount;
+      } else {
+        // Coupon is no longer valid or minimum order not met, remove it
+        await prisma.cart.update({
+          where: { id: cart.id },
+          data: {
+            couponCode: null,
+            discount: 0,
+          },
+        });
+        discount = 0;
+        totalAmount = subtotal;
+      }
     }
 
     // Update cart with supplier selection and totals
@@ -526,8 +580,11 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
 
     // if (!coupon)
     //   return res.status(400).json({ message: "Invalid or expired coupon" });
-    
-    if (!coupon || (coupon.usageLimit !== -1 && coupon.usedCount >= coupon.usageLimit)) {
+
+    if (
+      !coupon ||
+      (coupon.usageLimit !== -1 && coupon.usedCount >= coupon.usageLimit)
+    ) {
       return res.status(400).json({ message: "Invalid or expired coupon" });
     }
 
@@ -539,6 +596,22 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
 
     if (!cart || !cart.items.length)
       return res.status(400).json({ message: "Cart is empty" });
+
+    // Check if a coupon is already applied
+    if (cart.couponCode) {
+      if (cart.couponCode === couponCode) {
+        return res
+          .status(400)
+          .json({ message: "This coupon is already applied" });
+      } else {
+        return res
+          .status(400)
+          .json({
+            message:
+              "Please remove the current coupon before applying a new one",
+          });
+      }
+    }
 
     // Check if supplier is selected
     if (!cart.selectedSupplierId || !cart.subtotal)
@@ -555,7 +628,7 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
     // Calculate discount
     let discount = 0;
     if (coupon.discountType === "fixed") {
-      discount = coupon.discountValue;
+      discount = Math.min(coupon.discountValue, cart.subtotal);
     } else if (coupon.discountType === "percentage") {
       discount = (cart.subtotal * coupon.discountValue) / 100;
 
@@ -563,10 +636,33 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
       if (coupon.maxDiscount && discount > coupon.maxDiscount) {
         discount = coupon.maxDiscount;
       }
+
+      // Ensure discount doesn't exceed subtotal
+      discount = Math.min(discount, cart.subtotal);
     }
 
-    // Calculate total amount
-    const totalAmount = cart.subtotal - discount;
+    // Calculate total amount (ensure it's not negative)
+    const totalAmount = Math.max(0, cart.subtotal - discount);
+
+    // Validate that the discount is meaningful (greater than 0)
+    if (discount <= 0) {
+      return res
+        .status(400)
+        .json({ message: "This coupon provides no discount for your cart" });
+    }
+
+    // Final check on coupon usage limit (prevent race conditions)
+    const finalCouponCheck = await prisma.coupon.findUnique({
+      where: { code: couponCode },
+    });
+
+    if (
+      !finalCouponCheck ||
+      (finalCouponCheck.usageLimit !== -1 &&
+        finalCouponCheck.usedCount >= finalCouponCheck.usageLimit)
+    ) {
+      return res.status(400).json({ message: "Coupon usage limit exceeded" });
+    }
 
     // Update cart with coupon and calculated values
     const updatedCart = await prisma.cart.update({
@@ -883,7 +979,6 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
           brands: supplier.brands,
           offers: supplier.offers, // 👈 add here
         };
-
       })
       .sort((a, b) => a.totalPrice - b.totalPrice); // Sort by lowest price first
 

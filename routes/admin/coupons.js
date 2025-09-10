@@ -47,6 +47,56 @@ router.post("/", auth, requireAdmin, async (req, res) => {
       usageLimit,
       description,
     } = req.body;
+
+    // Validation
+    if (!code || !discountType || !discountValue || !startDate || !endDate) {
+      return res.status(400).json({ message: "Missing required fields" });
+    }
+
+    if (!["fixed", "percentage"].includes(discountType)) {
+      return res
+        .status(400)
+        .json({
+          message: "Invalid discount type. Must be 'fixed' or 'percentage'",
+        });
+    }
+
+    if (Number(discountValue) <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Discount value must be greater than 0" });
+    }
+
+    if (discountType === "percentage" && Number(discountValue) > 100) {
+      return res
+        .status(400)
+        .json({ message: "Percentage discount cannot exceed 100%" });
+    }
+
+    if (new Date(startDate) >= new Date(endDate)) {
+      return res
+        .status(400)
+        .json({ message: "End date must be after start date" });
+    }
+
+    if (Number(minOrderAmount || 0) < 0) {
+      return res
+        .status(400)
+        .json({ message: "Minimum order amount cannot be negative" });
+    }
+
+    if (maxDiscount && Number(maxDiscount) <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Maximum discount must be greater than 0" });
+    }
+
+    if (usageLimit && Number(usageLimit) <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Usage limit must be greater than 0" });
+    }
+
     const coupon = await prisma.coupon.create({
       data: {
         code: code.toUpperCase(),
@@ -63,6 +113,9 @@ router.post("/", auth, requireAdmin, async (req, res) => {
     });
     res.status(201).json({ message: "Coupon created successfully", coupon });
   } catch (error) {
+    if (error.code === "P2002" && error.meta?.target?.includes("code")) {
+      return res.status(400).json({ message: "Coupon code already exists" });
+    }
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
@@ -81,16 +134,67 @@ router.put("/:couponId", auth, requireAdmin, async (req, res) => {
       description,
       isActive,
     } = req.body;
+
+    // Validation
+    if (discountType && !["fixed", "percentage"].includes(discountType)) {
+      return res
+        .status(400)
+        .json({
+          message: "Invalid discount type. Must be 'fixed' or 'percentage'",
+        });
+    }
+
+    if (discountValue && Number(discountValue) <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Discount value must be greater than 0" });
+    }
+
+    if (
+      discountType === "percentage" &&
+      discountValue &&
+      Number(discountValue) > 100
+    ) {
+      return res
+        .status(400)
+        .json({ message: "Percentage discount cannot exceed 100%" });
+    }
+
+    if (startDate && endDate && new Date(startDate) >= new Date(endDate)) {
+      return res
+        .status(400)
+        .json({ message: "End date must be after start date" });
+    }
+
+    if (minOrderAmount && Number(minOrderAmount) < 0) {
+      return res
+        .status(400)
+        .json({ message: "Minimum order amount cannot be negative" });
+    }
+
+    if (maxDiscount && Number(maxDiscount) <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Maximum discount must be greater than 0" });
+    }
+
+    if (usageLimit && Number(usageLimit) <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Usage limit must be greater than 0" });
+    }
+
     const coupon = await prisma.coupon.update({
       where: { id: req.params.couponId },
       data: {
         discountType,
         discountValue: discountValue ? Number(discountValue) : undefined,
-        minOrderAmount: minOrderAmount ? Number(minOrderAmount) : undefined,
+        minOrderAmount:
+          minOrderAmount !== undefined ? Number(minOrderAmount) : undefined,
         maxDiscount: maxDiscount ? Number(maxDiscount) : undefined,
         startDate: startDate ? new Date(startDate) : undefined,
         endDate: endDate ? new Date(endDate) : undefined,
-        usageLimit: usageLimit ? Number(usageLimit) : undefined,
+        usageLimit: usageLimit !== undefined ? Number(usageLimit) : undefined,
         description,
         isActive,
       },
@@ -111,10 +215,7 @@ router.patch("/:couponId/toggle", auth, requireAdmin, async (req, res) => {
 
     const coupon = await prisma.coupon.update({
       where: { id: req.params.couponId },
-      data: { 
-        isActive: !existing.isActive,
-        startDate: new Date() 
-      },
+      data: { isActive: !existing.isActive },
     });
     res.json({ message: "Coupon status updated", coupon });
   } catch (error) {
