@@ -24,38 +24,41 @@ const app = express();
 app.use(helmet());
 
 // Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: "Too many requests from this IP, please try again later.",
-});
-app.use(limiter);
+// const limiter = rateLimit({
+//   windowMs: 15 * 60 * 1000, // 15 minutes
+//   max: 100, // limit each IP to 100 requests per windowMs
+//   message: "Too many requests from this IP, please try again later.",
+// });
+// app.use(limiter);
 
 // CORS configuration
-app.use(
-  cors({
-    origin:
-      process.env.NODE_ENV === "production"
-        ? [
-            "https://your-frontend-domain.vercel.app",
-            "https://your-frontend-domain.com",
-          ]
-        : [
-            "http://localhost:3000",
-            "http://localhost:3001",
-            "http://localhost:5173",
-            "http://localhost:8080",
-            "http://localhost:8081"
-          ],
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  })
-);
+// app.use(
+//   cors({
+//     origin:
+//       process.env.NODE_ENV === "production"
+//         ? [
+//             "https://your-frontend-domain.vercel.app",
+//             "https://your-frontend-domain.com",
+//           ]
+//         : [
+//             "http://localhost:3000",
+//             "http://localhost:3001",
+//             "http://localhost:5173",
+//             "http://localhost:8080",
+//             "http://localhost:8081"
+//           ],
+//     credentials: true,
+//     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+//     allowedHeaders: ["Content-Type", "Authorization"],
+//   })
+// );
 
 // Body parsing middleware
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
+// Serve static files (uploaded images)
+app.use("/uploads", express.static("uploads"));
 
 // PostgreSQL connection (Prisma) health check
 (async () => {
@@ -153,6 +156,24 @@ app.use("*", (req, res) => {
       "/api/account",
       "/health",
     ],
+  });
+});
+
+// Import multer error handler
+const { handleMulterError } = require("./utils/imageUpload");
+
+// Error handling middleware (must be after all routes)
+app.use(handleMulterError);
+
+// Global error handler
+app.use((error, req, res, next) => {
+  console.error("Global error handler:", error);
+  res.status(500).json({
+    error: "Internal server error",
+    message:
+      process.env.NODE_ENV === "development"
+        ? error.message
+        : "Something went wrong",
   });
 });
 

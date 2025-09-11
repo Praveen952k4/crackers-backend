@@ -1,0 +1,32 @@
+const fs = require("fs");
+const path = require("path");
+
+// Create a simple test image (1x1 pixel PNG)
+const testImageData = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06,
+  0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44,
+  0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d,
+  0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
+  0x60, 0x82,
+]);
+
+// Create test directory if it doesn't exist
+const testDir = path.join(__dirname, "test-images");
+if (!fs.existsSync(testDir)) {
+  fs.mkdirSync(testDir);
+}
+
+// Write test image
+const testImagePath = path.join(testDir, "test-product.png");
+fs.writeFileSync(testImagePath, testImageData);
+
+console.log("Test image created at:", testImagePath);
+console.log("You can now use this image to test the upload functionality.");
+console.log("");
+console.log("Test the API with curl:");
+console.log("curl -X POST http://localhost:5000/api/admin/products \\");
+console.log('  -H "Authorization: Bearer YOUR_ADMIN_TOKEN" \\');
+console.log('  -F "name=Test Product" \\');
+console.log('  -F "originalMRP=100" \\');
+console.log(`  -F "image=@${testImagePath}"`);
