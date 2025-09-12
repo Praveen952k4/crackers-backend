@@ -336,7 +336,7 @@ router.get("/:orderId/invoice", auth, requireSupplier, async (req, res) => {
     // Generate PDF (try advanced generator first, fallback to simple)
     let pdfBuffer;
     try {
-      pdfBuffer = await pdfGenerator.generateInvoicePDF(order);
+      pdfBuffer = await simplePdfGenerator.generateInvoicePDF(order);
     } catch (error) {
       console.warn(
         "Advanced PDF generator failed, using simple generator:",
