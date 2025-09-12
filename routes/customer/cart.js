@@ -861,6 +861,8 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       message: "Order placed successfully",
       orderId: order.id,
       orderCode: order.orderCode,
+      paymentMode,
+      totalAmount: cart.totalAmount,
     });
   } catch (error) {
     console.error("Checkout error:", error);
