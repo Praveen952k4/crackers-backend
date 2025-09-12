@@ -1,6 +1,7 @@
 const express = require("express");
 const { auth, requireCustomer } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
+const { sendOrderConfirmationSms } = require("../../utils/verifynow");
 
 const router = express.Router();
 
@@ -604,12 +605,9 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
           .status(400)
           .json({ message: "This coupon is already applied" });
       } else {
-        return res
-          .status(400)
-          .json({
-            message:
-              "Please remove the current coupon before applying a new one",
-          });
+        return res.status(400).json({
+          message: "Please remove the current coupon before applying a new one",
+        });
       }
     }
 
@@ -857,10 +855,31 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       },
     });
 
+    // Send SMS confirmation to customer
+    let smsStatus = null;
+    if (customer.user.phoneNumber) {
+      try {
+        const smsResult = await sendOrderConfirmationSms({
+          customerName: customerName || customer.user.name,
+          orderId: order.orderCode,
+          paymentMode,
+          dropoffPoint: cart.dropoffPoint.name,
+          mobileNumber: customer.user.phoneNumber,
+          countryCode: "91", // Default to India, can be made configurable
+        });
+        smsStatus = smsResult;
+        console.log("SMS confirmation sent:", smsResult);
+      } catch (smsError) {
+        console.error("Failed to send SMS confirmation:", smsError);
+        smsStatus = { success: false, message: smsError.message };
+      }
+    }
+
     res.json({
       message: "Order placed successfully",
       orderId: order.id,
       orderCode: order.orderCode,
+      smsConfirmation: smsStatus,
     });
   } catch (error) {
     console.error("Checkout error:", error);

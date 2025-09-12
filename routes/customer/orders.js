@@ -3,6 +3,7 @@ const { auth, requireCustomer } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
 const pdfGenerator = require("../../utils/pdfGenerator");
 const simplePdfGenerator = require("../../utils/simplePdfGenerator");
+const { sendOrderConfirmationSms } = require("../../utils/verifynow");
 
 const router = express.Router();
 
@@ -174,12 +175,10 @@ router.get(
       res.send(html);
     } catch (error) {
       console.error("Error generating invoice preview:", error);
-      res
-        .status(500)
-        .json({
-          message: "Error generating invoice preview",
-          error: error.message,
-        });
+      res.status(500).json({
+        message: "Error generating invoice preview",
+        error: error.message,
+      });
     }
   }
 );
@@ -272,6 +271,62 @@ router.get("/:orderId/invoice", auth, requireCustomer, async (req, res) => {
 router.post("/checkout", auth, requireCustomer, (req, res) => {
   // Redirect to the new cart checkout endpoint
   res.redirect(307, "/api/customer/cart/checkout");
+});
+
+// Test SMS confirmation endpoint (for testing without placing order)
+router.post("/test-sms", auth, requireCustomer, async (req, res) => {
+  try {
+    const {
+      customerName,
+      orderId,
+      paymentMode,
+      dropoffPoint,
+      mobileNumber,
+      countryCode = "91",
+    } = req.body;
+
+    // Validate required fields
+    if (
+      !customerName ||
+      !orderId ||
+      !paymentMode ||
+      !dropoffPoint ||
+      !mobileNumber
+    ) {
+      return res.status(400).json({
+        message:
+          "Missing required fields: customerName, orderId, paymentMode, dropoffPoint, mobileNumber",
+      });
+    }
+
+    // Validate payment mode
+    if (!["COD", "UPI"].includes(paymentMode)) {
+      return res.status(400).json({
+        message: "Invalid payment mode. Use 'COD' or 'UPI'",
+      });
+    }
+
+    // Send test SMS
+    const smsResult = await sendOrderConfirmationSms({
+      customerName,
+      orderId,
+      paymentMode,
+      dropoffPoint,
+      mobileNumber,
+      countryCode,
+    });
+
+    res.json({
+      message: "Test SMS sent successfully",
+      smsResult,
+    });
+  } catch (error) {
+    console.error("Error sending test SMS:", error);
+    res.status(500).json({
+      message: "Error sending test SMS",
+      error: error.message,
+    });
+  }
 });
 
 module.exports = router;
