@@ -105,7 +105,7 @@ router.post(
         data: {
           name,
           image: imageUrl, // Can be null if no image uploaded
-          isActive: isActive === undefined ? true : isActive,
+          isActive: isActive === 'true' ? true : false,
         },
       });
 
@@ -172,7 +172,7 @@ router.put(
         data: {
           name,
           image: imageUrl, // Will be existing image or new image or null
-          isActive,
+          isActive: isActive === 'true' ? true : false,
         },
       });
 
