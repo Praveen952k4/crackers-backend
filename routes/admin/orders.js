@@ -21,26 +21,20 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       prisma.order.findMany({
         where,
         include: {
-          customer: {
-            include: {
-              user: {
-                select: {
-                  name: true,
-                  email: true,
-                  phoneNumber: true,
-                },
-              },
+          customer: {   // this is already User
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phoneNumber: true,
             },
           },
-          supplier: {
-            include: {
-              user: {
-                select: {
-                  name: true,
-                  email: true,
-                  phoneNumber: true,
-                },
-              },
+          supplier: {   // this is also User
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phoneNumber: true,
             },
           },
           items: {
@@ -67,6 +61,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       }),
       prisma.order.count({ where }),
     ]);
+
     res.json({
       orders,
       totalPages: Math.ceil(total / limit),
