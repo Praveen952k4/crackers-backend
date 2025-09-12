@@ -128,7 +128,7 @@ router.post("/", auth, requireAdmin, async (req, res) => {
         pincode,
         contactNumber,
         coordinates,
-        status: status || "active",
+        status: status ? "active" : 'inactive',
       },
     });
 
@@ -168,8 +168,8 @@ router.put("/:id", auth, requireAdmin, async (req, res) => {
         pincode,
         contactNumber,
         coordinates,
-        status,
-        isActive: typeof isActive === "boolean" ? isActive : undefined,
+        status: status ? "active" : 'inactive',
+        isActive: status,
       },
     });
 

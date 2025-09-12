@@ -32,26 +32,26 @@ app.use(helmet());
 // app.use(limiter);
 
 // CORS configuration
-// app.use(
-//   cors({
-//     origin:
-//       process.env.NODE_ENV === "production"
-//         ? [
-//             "https://your-frontend-domain.vercel.app",
-//             "https://your-frontend-domain.com",
-//           ]
-//         : [
-//             "http://localhost:3000",
-//             "http://localhost:3001",
-//             "http://localhost:5173",
-//             "http://localhost:8080",
-//             "http://localhost:8081"
-//           ],
-//     credentials: true,
-//     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-//     allowedHeaders: ["Content-Type", "Authorization"],
-//   })
-// );
+app.use(
+  cors({
+    origin:
+      process.env.NODE_ENV === "production"
+        ? [
+            "https://your-frontend-domain.vercel.app",
+            "https://your-frontend-domain.com",
+          ]
+        : [
+            "http://localhost:3000",
+            "http://localhost:3001",
+            "http://localhost:5173",
+            "http://localhost:8080",
+            "http://localhost:8081"
+          ],
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 
 // Body parsing middleware
 app.use(express.json({ limit: "10mb" }));
