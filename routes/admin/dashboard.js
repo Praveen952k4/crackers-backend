@@ -1,6 +1,7 @@
 const express = require("express");
 const { auth, requireAdmin } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
+const { sendSmsConfirmation } = require("../../utils/verifynow");
 
 const router = express.Router();
 
@@ -91,6 +92,45 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Admin SMS test endpoint
+router.post("/test-sms", auth, requireAdmin, async (req, res) => {
+  try {
+    const {
+      mobileNumber,
+      message,
+      countryCode = "91",
+      messageType = "PROMOTIONAL",
+    } = req.body;
+
+    // Validate required fields
+    if (!mobileNumber || !message) {
+      return res.status(400).json({
+        message: "Missing required fields: mobileNumber, message",
+      });
+    }
+
+    // Send SMS
+    const smsResult = await sendSmsConfirmation({
+      countryCode,
+      mobileNumber,
+      message,
+      senderId: "CRKCRZ",
+      messageType,
+    });
+
+    res.json({
+      message: "Admin test SMS sent successfully",
+      smsResult,
+    });
+  } catch (error) {
+    console.error("Error sending admin test SMS:", error);
+    res.status(500).json({
+      message: "Error sending admin test SMS",
+      error: error.message,
+    });
   }
 });
 
