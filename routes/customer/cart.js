@@ -2,6 +2,7 @@ const express = require("express");
 const { auth, requireCustomer } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
 const { sendOrderConfirmationSms } = require("../../utils/verifynow");
+const { getDeliveryCharge } = require("../../utils/orderUtils");
 
 const router = express.Router();
 
@@ -393,7 +394,7 @@ router.post("/select-supplier", auth, requireCustomer, async (req, res) => {
       });
     }
 
-    // Calculate total (apply coupon discount if available)
+    // Calculate total (apply coupon discount if available and add delivery charge)
     let discount = 0;
     let totalAmount = subtotal;
 
@@ -455,6 +456,10 @@ router.post("/select-supplier", auth, requireCustomer, async (req, res) => {
         totalAmount = subtotal;
       }
     }
+
+    // Add delivery charge to total amount
+    const deliveryCharge = getDeliveryCharge();
+    totalAmount += deliveryCharge;
 
     // Update cart with supplier selection and totals
     const updatedCart = await prisma.cart.update({
@@ -796,6 +801,9 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       Date.now().toString().slice(-8) +
       Math.floor(Math.random() * 1000);
 
+    // Get delivery charge
+    const deliveryCharge = getDeliveryCharge();
+
     // Create order
     const order = await prisma.order.create({
       data: {
@@ -810,6 +818,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
         dropoffPointId: cart.dropoffPointId,
         subtotal: cart.subtotal,
         discount: cart.discount || 0,
+        deliveryCharge: deliveryCharge,
         couponCode: cart.couponCode,
         totalAmount: cart.totalAmount,
         paymentMode,

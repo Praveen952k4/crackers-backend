@@ -217,6 +217,16 @@ class SimplePDFGenerator {
         );
     }
 
+    // Add delivery charge
+    yPos += 15;
+    doc
+      .text("Delivery Charge:", totalBoxX + 10, yPos)
+      .text(
+        `₹${(order.deliveryCharge || 0).toFixed(2)}`,
+        totalBoxX + totalBoxWidth - 80,
+        yPos
+      );
+
     yPos += 20;
     doc
       .fontSize(14)
@@ -238,23 +248,45 @@ class SimplePDFGenerator {
     const yPos = doc.page.height - 100;
 
     // Supplier info if available
-    if (order.items.length > 0 && order.items[0].supplier) {
-      const supplier = order.items[0].supplier;
-      doc
-        .fontSize(10)
-        .fillColor("#7f8c8d")
-        .text("Supplier Information:", 50, yPos - 60);
+    if (order.items.length > 0) {
+      // Get all unique suppliers from order items
+      const suppliers = order.items
+        .map((item) => item.supplier)
+        .filter((supplier) => supplier)
+        .reduce((unique, supplier) => {
+          const exists = unique.find((s) => s.shopName === supplier.shopName);
+          if (!exists) {
+            unique.push(supplier);
+          }
+          return unique;
+        }, []);
 
-      doc
-        .fontSize(9)
-        .text(`${supplier.shopName} - ${supplier.shopAddress}`, 50, yPos - 45)
-        .text(
-          `Active Years: ${supplier.activeYears} | Rating: ${
-            supplier.rating || "N/A"
-          }/5`,
-          50,
-          yPos - 30
-        );
+      if (suppliers.length > 0) {
+        const supplier = suppliers[0]; // Use first supplier for display
+        doc
+          .fontSize(10)
+          .fillColor("#7f8c8d")
+          .text("Supplier Information:", 50, yPos - 60);
+
+        doc
+          .fontSize(9)
+          .text(`${supplier.shopName} - ${supplier.shopAddress}`, 50, yPos - 45)
+          .text(
+            `Active Years: ${supplier.activeYears} | Rating: ${
+              supplier.rating || "N/A"
+            }/5`,
+            50,
+            yPos - 30
+          );
+
+        if (supplier.brandsProvided && supplier.brandsProvided.length > 0) {
+          doc.text(
+            `Brands: ${supplier.brandsProvided.join(", ")}`,
+            50,
+            yPos - 15
+          );
+        }
+      }
     }
 
     // Footer

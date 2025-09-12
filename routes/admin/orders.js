@@ -119,11 +119,19 @@ router.get("/:orderId/invoice", auth, requireAdmin, async (req, res) => {
             },
             supplier: {
               select: {
+                id: true,
                 shopName: true,
                 shopAddress: true,
                 activeYears: true,
                 brandsProvided: true,
                 rating: true,
+                user: {
+                  select: {
+                    name: true,
+                    email: true,
+                    phoneNumber: true,
+                  },
+                },
               },
             },
           },
@@ -138,9 +146,23 @@ router.get("/:orderId/invoice", auth, requireAdmin, async (req, res) => {
             contactNumber: true,
           },
         },
+        customer: {
+          select: {
+            name: true,
+            email: true,
+            phoneNumber: true,
+          },
+        },
+        supplier: {
+          select: {
+            name: true,
+            email: true,
+            phoneNumber: true,
+          },
+        },
       },
     });
-
+    console.log(order);
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
     }
@@ -148,7 +170,7 @@ router.get("/:orderId/invoice", auth, requireAdmin, async (req, res) => {
     // Generate PDF (try advanced generator first, fallback to simple)
     let pdfBuffer;
     try {
-      pdfBuffer = await pdfGenerator.generateInvoicePDF(order);
+      pdfBuffer = await simplePdfGenerator.generateInvoicePDF(order);
     } catch (error) {
       console.warn(
         "Advanced PDF generator failed, using simple generator:",

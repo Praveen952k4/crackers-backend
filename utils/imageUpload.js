@@ -58,6 +58,15 @@ const categoryImageUpload = multer({
 const getImageUrl = (req, filename, type = "products") => {
   if (!filename) return null;
 
+  // For production (GoDaddy), use environment variable if set
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.PRODUCTION_BASE_URL
+  ) {
+    return `${process.env.PRODUCTION_BASE_URL}/uploads/${type}/${filename}`;
+  }
+
+  // For local development or if no production URL is set
   const protocol = req.protocol;
   const host = req.get("host");
   return `${protocol}://${host}/uploads/${type}/${filename}`;

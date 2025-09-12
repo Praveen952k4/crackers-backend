@@ -165,6 +165,7 @@ model Order {
   customerUserId   String
   subtotal         Float
   discount         Float         @default(0)
+  deliveryCharge   Float         @default(0)
   couponCode       String?
   totalAmount      Float
   status           OrderStatus   @default(pending)
