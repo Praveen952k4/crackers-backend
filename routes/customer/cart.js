@@ -30,8 +30,8 @@ async function getOrCreateCart(customerId) {
 // Add item to cart
 router.post("/add", auth, requireCustomer, async (req, res) => {
   try {
-    const { productId, quantity } = req.body;
-    if (!productId || !quantity || quantity <= 0) {
+    const { productId, quantity = 1 } = req.body;
+    if (!productId || quantity <= 0) {
       return res.status(400).json({ message: "Invalid productId or quantity" });
     }
 
@@ -644,8 +644,9 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
       discount = Math.min(discount, cart.subtotal);
     }
 
-    // Calculate total amount (ensure it's not negative)
-    const totalAmount = Math.max(0, cart.subtotal - discount);
+    // Calculate total amount: subtotal - discount + delivery charge
+    const deliveryCharge = getDeliveryCharge();
+    const totalAmount = Math.max(0, cart.subtotal - discount + deliveryCharge);
 
     // Validate that the discount is meaningful (greater than 0)
     if (discount <= 0) {
@@ -710,12 +711,13 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
     if (!cart) return res.status(404).json({ message: "Cart not found" });
 
     // Remove coupon
+    const deliveryCharge = getDeliveryCharge();
     const updatedCart = await prisma.cart.update({
       where: { id: cart.id },
       data: {
         couponCode: null,
         discount: 0,
-        totalAmount: cart.subtotal || 0,
+        totalAmount: (cart.subtotal || 0) + deliveryCharge,
       },
     });
 
@@ -865,24 +867,24 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
     });
 
     // Send SMS confirmation to customer
-    let smsStatus = null;
-    if (customer.user.phoneNumber) {
-      try {
-        const smsResult = await sendOrderConfirmationSms({
-          customerName: customerName || customer.user.name,
-          orderId: order.orderCode,
-          paymentMode,
-          dropoffPoint: cart.dropoffPoint.name,
-          mobileNumber: customer.user.phoneNumber,
-          countryCode: "91", // Default to India, can be made configurable
-        });
-        smsStatus = smsResult;
-        console.log("SMS confirmation sent:", smsResult);
-      } catch (smsError) {
-        console.error("Failed to send SMS confirmation:", smsError);
-        smsStatus = { success: false, message: smsError.message };
-      }
-    }
+    // let smsStatus = null;
+    // if (customer.user.phoneNumber) {
+    //   try {
+    //     const smsResult = await sendOrderConfirmationSms({
+    //       customerName: customerName || customer.user.name,
+    //       orderId: order.orderCode,
+    //       paymentMode,
+    //       dropoffPoint: cart.dropoffPoint.name,
+    //       mobileNumber: customer.user.phoneNumber,
+    //       countryCode: "91", // Default to India, can be made configurable
+    //     });
+    //     smsStatus = smsResult;
+    //     console.log("SMS confirmation sent:", smsResult);
+    //   } catch (smsError) {
+    //     console.error("Failed to send SMS confirmation:", smsError);
+    //     smsStatus = { success: false, message: smsError.message };
+    //   }
+    // }
 
     res.json({
       message: "Order placed successfully",
@@ -890,7 +892,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       orderCode: order.orderCode,
       paymentMode,
       totalAmount: cart.totalAmount,
-      smsConfirmation: smsStatus,
+      // smsConfirmation: smsStatus,
     });
   } catch (error) {
     console.error("Checkout error:", error);
