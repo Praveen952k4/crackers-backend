@@ -38,7 +38,7 @@ class SimplePDFGenerator {
     const pageWidth = doc.page.width - 100;
 
     // Company Logo/Name
-    doc.fontSize(24).fillColor("#e74c3c").text("🎆 CrackersCraze", 50, 50);
+    doc.fontSize(24).fillColor("#e74c3c").text("CrackersCraze", 50, 50);
 
     // Invoice Title and Number
     doc
