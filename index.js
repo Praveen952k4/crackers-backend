@@ -22,6 +22,7 @@ const app = express();
 
 // Security middleware
 app.use(helmet());
+app.use(helmet.crossOriginResourcePolicy({ policy: "cross-origin" }));
 
 // Rate limiting
 // const limiter = rateLimit({
@@ -41,6 +42,7 @@ app.use(
             "https://your-frontend-domain.com",
           ]
         : [
+            "http://localhost:5000",
             "http://localhost:3000",
             "http://localhost:3001",
             "http://localhost:5173",
