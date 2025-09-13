@@ -4,6 +4,462 @@ const { prisma } = require("../../lib/prisma");
 
 const router = express.Router();
 
+// Get all transport agents for delivery assignment
+router.get("/transporters", auth, requireAdmin, async (req, res) => {
+  try {
+    const { isActive = true, dropoffPointId } = req.query;
+
+    // Build where clause for filtering
+    const where = {
+      role: "transporter",
+      isBlacklisted: false,
+      transporter: {
+        isNot: null,
+      },
+    };
+
+    // Get transporters with their details and assigned dropoff points
+    const transporters = await prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        phoneNumber: true,
+        email: true,
+        createdAt: true,
+        transporter: {
+          select: {
+            id: true,
+            vehicleName: true,
+            vehicleNumber: true,
+            driverContactNumber: true,
+            cleanerContactNumber: true,
+            servingDropoffPoints: {
+              where: {
+                isActive: isActive === "true" || isActive === true,
+              },
+              select: {
+                id: true,
+                isActive: true,
+                assignedAt: true,
+                dropoffPoint: {
+                  select: {
+                    id: true,
+                    name: true,
+                    address: true,
+                    city: true,
+                    state: true,
+                    pincode: true,
+                    status: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        name: "asc",
+      },
+    });
+
+    // Filter by specific dropoff point if requested
+    let filteredTransporters = transporters;
+    if (dropoffPointId) {
+      filteredTransporters = transporters.filter((transporter) =>
+        transporter.transporter?.servingDropoffPoints?.some(
+          (point) => point.dropoffPoint.id === dropoffPointId
+        )
+      );
+    }
+
+    // Add computed fields for better frontend handling
+    const enrichedTransporters = filteredTransporters.map((transporter) => ({
+      ...transporter,
+      isAvailable: true, // All active transporters are considered available
+      totalDropoffPoints:
+        transporter.transporter?.servingDropoffPoints?.length || 0,
+      activeDropoffPoints:
+        transporter.transporter?.servingDropoffPoints?.filter(
+          (point) => point.isActive
+        ).length || 0,
+    }));
+
+    res.json({
+      transporters: enrichedTransporters,
+      total: enrichedTransporters.length,
+      filters: {
+        isActive: isActive === "true" || isActive === true,
+        dropoffPointId: dropoffPointId || null,
+      },
+    });
+  } catch (error) {
+    console.error("Get transporters error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Register a new transport agent
+router.post("/transporters", auth, requireAdmin, async (req, res) => {
+  try {
+    const {
+      name,
+      phoneNumber,
+      email,
+      password,
+      vehicleName,
+      vehicleNumber,
+      driverContactNumber,
+      cleanerContactNumber,
+      dropoffPointIds = [],
+    } = req.body;
+
+    // Validate required fields
+    if (
+      !name ||
+      !phoneNumber ||
+      !vehicleName ||
+      !vehicleNumber ||
+      !driverContactNumber
+    ) {
+      return res.status(400).json({
+        message:
+          "name, phoneNumber, vehicleName, vehicleNumber, and driverContactNumber are required",
+      });
+    }
+
+    // Check if phone number already exists
+    const existingUser = await prisma.user.findUnique({
+      where: { phoneNumber },
+    });
+
+    if (existingUser) {
+      return res.status(400).json({
+        message: "Phone number already registered",
+      });
+    }
+
+    // Check if email exists (if provided)
+    if (email) {
+      const existingEmail = await prisma.user.findUnique({
+        where: { email },
+      });
+
+      if (existingEmail) {
+        return res.status(400).json({
+          message: "Email already registered",
+        });
+      }
+    }
+
+    // Check if vehicle number already exists
+    const existingVehicle = await prisma.transporter.findUnique({
+      where: { vehicleNumber },
+    });
+
+    if (existingVehicle) {
+      return res.status(400).json({
+        message: "Vehicle number already registered",
+      });
+    }
+
+    // Validate dropoff points if provided
+    if (dropoffPointIds.length > 0) {
+      const validDropoffPoints = await prisma.dropoffPoint.findMany({
+        where: {
+          id: { in: dropoffPointIds },
+          isActive: true,
+        },
+      });
+
+      if (validDropoffPoints.length !== dropoffPointIds.length) {
+        return res.status(400).json({
+          message: "One or more dropoff points are invalid or inactive",
+        });
+      }
+    }
+
+    // Create user and transporter in a transaction
+    const result = await prisma.$transaction(async (prisma) => {
+      // Create user
+      const user = await prisma.user.create({
+        data: {
+          name,
+          phoneNumber,
+          email: email || null,
+          password: password || null, // Password can be null for admin-created accounts
+          role: "transporter",
+          isFullyRegistered: true,
+        },
+      });
+
+      // Create transporter profile
+      const transporter = await prisma.transporter.create({
+        data: {
+          id: user.id,
+          vehicleName,
+          vehicleNumber,
+          driverContactNumber,
+          cleanerContactNumber: cleanerContactNumber || null,
+        },
+      });
+
+      // Assign to dropoff points if provided
+      if (dropoffPointIds.length > 0) {
+        await prisma.transporterDropoffPoint.createMany({
+          data: dropoffPointIds.map((dropoffPointId) => ({
+            transporterId: transporter.id,
+            dropoffPointId,
+            isActive: true,
+          })),
+        });
+      }
+
+      return { user, transporter };
+    });
+
+    // Fetch the complete transporter data to return
+    const newTransporter = await prisma.user.findUnique({
+      where: { id: result.user.id },
+      select: {
+        id: true,
+        name: true,
+        phoneNumber: true,
+        email: true,
+        createdAt: true,
+        transporter: {
+          select: {
+            id: true,
+            vehicleName: true,
+            vehicleNumber: true,
+            driverContactNumber: true,
+            cleanerContactNumber: true,
+            servingDropoffPoints: {
+              select: {
+                id: true,
+                isActive: true,
+                assignedAt: true,
+                dropoffPoint: {
+                  select: {
+                    id: true,
+                    name: true,
+                    address: true,
+                    city: true,
+                    state: true,
+                    pincode: true,
+                    status: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    res.status(201).json({
+      message: "Transport agent registered successfully",
+      transporter: newTransporter,
+    });
+  } catch (error) {
+    console.error("Register transporter error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+// Update transport agent
+router.post(
+  "/transporters/:transporterId",
+  auth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const { transporterId } = req.params;
+      const {
+        name,
+        phoneNumber,
+        email,
+        vehicleName,
+        vehicleNumber,
+        driverContactNumber,
+        cleanerContactNumber,
+        dropoffPointIds,
+        isBlacklisted,
+      } = req.body;
+
+      // Check if transporter exists
+      const existingTransporter = await prisma.user.findFirst({
+        where: {
+          id: transporterId,
+          role: "transporter",
+        },
+        include: {
+          transporter: true,
+        },
+      });
+
+      if (!existingTransporter || !existingTransporter.transporter) {
+        return res.status(404).json({ message: "Transport agent not found" });
+      }
+
+      // Check for phone number conflicts (if changing)
+      if (phoneNumber && phoneNumber !== existingTransporter.phoneNumber) {
+        const phoneConflict = await prisma.user.findUnique({
+          where: { phoneNumber },
+        });
+
+        if (phoneConflict) {
+          return res.status(400).json({
+            message: "Phone number already in use by another user",
+          });
+        }
+      }
+
+      // Check for email conflicts (if changing)
+      if (email && email !== existingTransporter.email) {
+        const emailConflict = await prisma.user.findUnique({
+          where: { email },
+        });
+
+        if (emailConflict) {
+          return res.status(400).json({
+            message: "Email already in use by another user",
+          });
+        }
+      }
+
+      // Check for vehicle number conflicts (if changing)
+      if (
+        vehicleNumber &&
+        vehicleNumber !== existingTransporter.transporter.vehicleNumber
+      ) {
+        const vehicleConflict = await prisma.transporter.findUnique({
+          where: { vehicleNumber },
+        });
+
+        if (vehicleConflict) {
+          return res.status(400).json({
+            message: "Vehicle number already in use by another transporter",
+          });
+        }
+      }
+
+      // Validate dropoff points if provided
+      if (dropoffPointIds && Array.isArray(dropoffPointIds)) {
+        const validDropoffPoints = await prisma.dropoffPoint.findMany({
+          where: {
+            id: { in: dropoffPointIds },
+            isActive: true,
+          },
+        });
+
+        if (validDropoffPoints.length !== dropoffPointIds.length) {
+          return res.status(400).json({
+            message: "One or more dropoff points are invalid or inactive",
+          });
+        }
+      }
+
+      // Update in transaction
+      const result = await prisma.$transaction(async (prisma) => {
+        // Update user details
+        const updatedUser = await prisma.user.update({
+          where: { id: transporterId },
+          data: {
+            ...(name && { name }),
+            ...(phoneNumber && { phoneNumber }),
+            ...(email !== undefined && { email: email || null }),
+            ...(isBlacklisted !== undefined && { isBlacklisted }),
+          },
+        });
+
+        // Update transporter details
+        const updatedTransporter = await prisma.transporter.update({
+          where: { id: transporterId },
+          data: {
+            ...(vehicleName && { vehicleName }),
+            ...(vehicleNumber && { vehicleNumber }),
+            ...(driverContactNumber && { driverContactNumber }),
+            ...(cleanerContactNumber !== undefined && {
+              cleanerContactNumber: cleanerContactNumber || null,
+            }),
+          },
+        });
+
+        // Update dropoff point assignments if provided
+        if (dropoffPointIds && Array.isArray(dropoffPointIds)) {
+          // Remove existing assignments
+          await prisma.transporterDropoffPoint.deleteMany({
+            where: { transporterId },
+          });
+
+          // Add new assignments
+          if (dropoffPointIds.length > 0) {
+            await prisma.transporterDropoffPoint.createMany({
+              data: dropoffPointIds.map((dropoffPointId) => ({
+                transporterId,
+                dropoffPointId,
+                isActive: true,
+              })),
+            });
+          }
+        }
+
+        return { updatedUser, updatedTransporter };
+      });
+
+      // Fetch the complete updated transporter data
+      const updatedTransporter = await prisma.user.findUnique({
+        where: { id: transporterId },
+        select: {
+          id: true,
+          name: true,
+          phoneNumber: true,
+          email: true,
+          isBlacklisted: true,
+          createdAt: true,
+          updatedAt: true,
+          transporter: {
+            select: {
+              id: true,
+              vehicleName: true,
+              vehicleNumber: true,
+              driverContactNumber: true,
+              cleanerContactNumber: true,
+              servingDropoffPoints: {
+                select: {
+                  id: true,
+                  isActive: true,
+                  assignedAt: true,
+                  dropoffPoint: {
+                    select: {
+                      id: true,
+                      name: true,
+                      address: true,
+                      city: true,
+                      state: true,
+                      pincode: true,
+                      status: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      res.json({
+        message: "Transport agent updated successfully",
+        transporter: updatedTransporter,
+      });
+    } catch (error) {
+      console.error("Update transporter error:", error);
+      res.status(500).json({ message: "Server error", error: error.message });
+    }
+  }
+);
+
 // Get all deliveries
 router.get("/deliveries", auth, requireAdmin, async (req, res) => {
   try {
