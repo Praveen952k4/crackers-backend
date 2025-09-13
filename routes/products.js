@@ -130,15 +130,28 @@ router.get("/categories/list", async (req, res) => {
       orderBy: { name: "asc" },
     });
 
-    // Add image URLs
+    // Add image URLs for categories that have images
     const categoriesWithImageUrls = categories.map((category) => {
-      if (category.image && !category.image.startsWith("http")) {
-        const baseUrl = `${req.protocol}://${req.get("host")}`;
-        category.image = `${baseUrl}${
-          category.image.startsWith("/") ? "" : "/"
-        }${category.image}`;
+      // Create a copy of the category to avoid modifying the original
+      const categoryWithUrl = { ...category };
+
+      // Only process image URL if the category has an image
+      if (
+        categoryWithUrl.image &&
+        typeof categoryWithUrl.image === "string" &&
+        categoryWithUrl.image.trim() !== ""
+      ) {
+        // Only add base URL if it's not already a full URL
+        if (!categoryWithUrl.image.startsWith("http")) {
+          const baseUrl = `${req.protocol}://${req.get("host")}`;
+          categoryWithUrl.image = `${baseUrl}${
+            categoryWithUrl.image.startsWith("/") ? "" : "/"
+          }${categoryWithUrl.image}`;
+        }
       }
-      return category;
+      // If no image or empty image, keep it as null/undefined (don't modify)
+
+      return categoryWithUrl;
     });
 
     res.json(categoriesWithImageUrls);
