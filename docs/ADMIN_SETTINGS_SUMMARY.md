@@ -56,8 +56,6 @@ Successfully created a comprehensive admin settings management system that allow
 
 - ✅ `DELIVERY_CHARGE`: ₹300
 - ✅ `MINIMUM_CART_VALUE`: ₹100
-- ✅ `WEBSITE_NAME`: CrackersCraze
-- ✅ `CURRENCY_SYMBOL`: ₹
 
 ### Integration
 

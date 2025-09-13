@@ -18,18 +18,6 @@ const DEFAULT_SETTINGS = [
     description: "Minimum cart value required for checkout",
     dataType: "number",
   },
-  {
-    settingKey: "WEBSITE_NAME",
-    settingValue: "CrackersCraze",
-    description: "Website display name",
-    dataType: "string",
-  },
-  {
-    settingKey: "CURRENCY_SYMBOL",
-    settingValue: "₹",
-    description: "Currency symbol for pricing display",
-    dataType: "string",
-  },
 ];
 
 // Get all settings

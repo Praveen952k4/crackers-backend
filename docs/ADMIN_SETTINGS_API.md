@@ -20,8 +20,6 @@ The system comes with these predefined settings:
 | -------------------- | ------------- | ------ | ---------------------------------------- |
 | `DELIVERY_CHARGE`    | 300           | number | Standard delivery charge for all orders  |
 | `MINIMUM_CART_VALUE` | 100           | number | Minimum cart value required for checkout |
-| `WEBSITE_NAME`       | CrackersCraze | string | Website display name                     |
-| `CURRENCY_SYMBOL`    | ₹             | string | Currency symbol for pricing display      |
 
 ## API Endpoints
 
