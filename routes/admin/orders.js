@@ -9,7 +9,7 @@ const router = express.Router();
 // Get all orders with filters
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status, supplier, orderId } = req.query;
+    const { page = 1, limit = 25, status, supplier, orderId } = req.query;
     const where = {
       ...(status ? { status } : {}),
       ...(supplier ? { supplierId: supplier } : {}),
@@ -21,7 +21,8 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       prisma.order.findMany({
         where,
         include: {
-          customer: {   // this is already User
+          customer: {
+            // this is already User
             select: {
               id: true,
               name: true,
@@ -29,7 +30,8 @@ router.get("/", auth, requireAdmin, async (req, res) => {
               phoneNumber: true,
             },
           },
-          supplier: {   // this is also User
+          supplier: {
+            // this is also User
             select: {
               id: true,
               name: true,

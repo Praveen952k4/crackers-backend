@@ -1,11 +1,29 @@
 const PDFDocument = require("pdfkit");
+const path = require("path");
 
 class SimplePDFGenerator {
-  generateInvoicePDF(order) {
+  async generateInvoicePDF(order) {
     return new Promise((resolve, reject) => {
       try {
         const doc = new PDFDocument({ margin: 50 });
         const chunks = [];
+
+        // Try to register and use the NotoSans font
+        try {
+          const fontPath = path.join(
+            __dirname,
+            "templates",
+            "NotoSans-Regular.ttf"
+          );
+          doc.registerFont("NotoSans", fontPath);
+          doc.font("NotoSans");
+        } catch (fontError) {
+          console.warn(
+            "NotoSans font not found, using default font:",
+            fontError.message
+          );
+          // Fall back to default font if NotoSans is not available
+        }
 
         // Collect PDF chunks
         doc.on("data", (chunk) => chunks.push(chunk));
@@ -33,7 +51,6 @@ class SimplePDFGenerator {
       }
     });
   }
-
   addHeader(doc, order) {
     const pageWidth = doc.page.width - 100;
 
@@ -172,8 +189,8 @@ class SimplePDFGenerator {
           { width: 90 }
         )
         .text(item.quantity.toString(), quantityX + 5, yPos + 5)
-        .text(`₹${item.price.toFixed(2)}`, priceX + 5, yPos + 5)
-        .text(`₹${itemTotal.toFixed(2)}`, totalX + 5, yPos + 5);
+        .text(`₹ ${item.price.toFixed(2)}`, priceX + 5, yPos + 5)
+        .text(`₹ ${itemTotal.toFixed(2)}`, totalX + 5, yPos + 5);
 
       yPos += 20;
     });
@@ -201,7 +218,7 @@ class SimplePDFGenerator {
       .fillColor("#333")
       .text("Subtotal:", totalBoxX + 10, yPos)
       .text(
-        `₹${order.subtotal.toFixed(2)}`,
+        `₹ ${order.subtotal.toFixed(2)}`,
         totalBoxX + totalBoxWidth - 80,
         yPos
       );
@@ -211,7 +228,7 @@ class SimplePDFGenerator {
       doc
         .text(`Coupon (${order.couponCode}):`, totalBoxX + 10, yPos)
         .text(
-          `-₹${order.discount.toFixed(2)}`,
+          `- ₹ ${order.discount.toFixed(2)}`,
           totalBoxX + totalBoxWidth - 80,
           yPos
         );
@@ -222,7 +239,7 @@ class SimplePDFGenerator {
     doc
       .text("Delivery Charge:", totalBoxX + 10, yPos)
       .text(
-        `₹${(order.deliveryCharge || 0).toFixed(2)}`,
+        `₹ ${(order.deliveryCharge || 0).toFixed(2)}`,
         totalBoxX + totalBoxWidth - 80,
         yPos
       );
@@ -236,7 +253,7 @@ class SimplePDFGenerator {
       .fillColor("#fff")
       .text("Total Amount:", totalBoxX + 10, yPos + 5)
       .text(
-        `₹${order.totalAmount.toFixed(2)}`,
+        `₹ ${order.totalAmount.toFixed(2)}`,
         totalBoxX + totalBoxWidth - 80,
         yPos + 5
       );

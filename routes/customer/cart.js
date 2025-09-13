@@ -3,6 +3,7 @@ const { auth, requireCustomer } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
 const { sendOrderConfirmationSms } = require("../../utils/verifynow");
 const { getDeliveryCharge } = require("../../utils/orderUtils");
+const { getMinimumCartValue } = require("../../utils/adminSettings");
 
 const router = express.Router();
 
@@ -458,7 +459,7 @@ router.post("/select-supplier", auth, requireCustomer, async (req, res) => {
     }
 
     // Add delivery charge to total amount
-    const deliveryCharge = getDeliveryCharge();
+    const deliveryCharge = await getDeliveryCharge();
     totalAmount += deliveryCharge;
 
     // Update cart with supplier selection and totals
@@ -645,7 +646,7 @@ router.post("/apply-coupon", auth, requireCustomer, async (req, res) => {
     }
 
     // Calculate total amount: subtotal - discount + delivery charge
-    const deliveryCharge = getDeliveryCharge();
+    const deliveryCharge = await getDeliveryCharge();
     const totalAmount = Math.max(0, cart.subtotal - discount + deliveryCharge);
 
     // Validate that the discount is meaningful (greater than 0)
@@ -711,7 +712,7 @@ router.delete("/remove-coupon", auth, requireCustomer, async (req, res) => {
     if (!cart) return res.status(404).json({ message: "Cart not found" });
 
     // Remove coupon
-    const deliveryCharge = getDeliveryCharge();
+    const deliveryCharge = await getDeliveryCharge();
     const updatedCart = await prisma.cart.update({
       where: { id: cart.id },
       data: {
@@ -791,6 +792,14 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
     if (!cart.subtotal || !cart.totalAmount)
       return res.status(400).json({ message: "Cart total not calculated" });
 
+    // Check minimum cart value
+    const minimumCartValue = await getMinimumCartValue();
+    if (cart.subtotal < minimumCartValue) {
+      return res.status(400).json({
+        message: `Minimum cart value of ₹${minimumCartValue} required for checkout. Current cart value: ₹${cart.subtotal}`,
+      });
+    }
+
     // Validate dropoff point is selected
     if (!cart.dropoffPointId)
       return res
@@ -804,7 +813,7 @@ router.post("/checkout", auth, requireCustomer, async (req, res) => {
       Math.floor(Math.random() * 1000);
 
     // Get delivery charge
-    const deliveryCharge = getDeliveryCharge();
+    const deliveryCharge = await getDeliveryCharge();
 
     // Create order
     const order = await prisma.order.create({

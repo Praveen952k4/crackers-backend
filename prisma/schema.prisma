@@ -307,6 +307,19 @@ model playing_with_neon {
   value Float? @db.Real
 }
 
+model AdminSettings {
+  id               String   @id @default(uuid())
+  settingKey       String   @unique
+  settingValue     String
+  description      String?
+  dataType         String   @default("string") // string, number, boolean
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  createdBy        String?
+  updatedBy        String?
+}
+
 enum Role {
   customer
   supplier

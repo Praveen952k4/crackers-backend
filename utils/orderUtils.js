@@ -1,13 +1,17 @@
+const {
+  getDeliveryCharge: getDeliveryChargeFromSettings,
+} = require("./adminSettings");
+
 /**
  * Utility functions for order calculations
  */
 
 /**
- * Get delivery charge from environment variable
- * @returns {number} Delivery charge amount
+ * Get delivery charge from admin settings
+ * @returns {Promise<number>} Delivery charge amount
  */
-function getDeliveryCharge() {
-  return parseFloat(process.env.DELIVERY_CHARGE) || 0; // Default to 300 if not set
+async function getDeliveryCharge() {
+  return await getDeliveryChargeFromSettings();
 }
 
 module.exports = {
