@@ -22,6 +22,7 @@ router.get("/", async (req, res) => {
       select: {
         id: true,
         message: true,
+        type: true,
       },
     });
 
