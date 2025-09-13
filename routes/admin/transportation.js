@@ -460,6 +460,188 @@ router.post(
   }
 );
 
+// Get orders pending delivery assignment
+router.get(
+  "/orders/pending-assignment",
+  auth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const {
+        page = 1,
+        limit = 25,
+        status,
+        customerName,
+        orderCode,
+        dropoffPointId,
+        sortBy = "createdAt",
+        sortOrder = "desc",
+      } = req.query;
+
+      // Validate pagination
+      const pageNum = Math.max(1, parseInt(page));
+      const limitNum = Math.min(50, Math.max(1, parseInt(limit))); // Max 50 items per page
+
+      // Build where clause for orders without deliveries
+      const where = {
+        delivery: null, // Orders that don't have a delivery assigned
+        status: { not: "cancelled" }, // Exclude cancelled orders
+      };
+
+      // Additional filters
+      if (status) {
+        const validStatuses = ["pending", "confirmed", "packed", "dispatched"];
+        if (validStatuses.includes(status)) {
+          where.status = status;
+        }
+      }
+
+      if (customerName) {
+        where.customerName = {
+          contains: customerName,
+          mode: "insensitive",
+        };
+      }
+
+      if (orderCode) {
+        where.orderCode = {
+          contains: orderCode,
+          mode: "insensitive",
+        };
+      }
+
+      if (dropoffPointId) {
+        where.dropoffPointId = dropoffPointId;
+      }
+
+      // Validate sort options
+      const validSortFields = [
+        "createdAt",
+        "orderCode",
+        "customerName",
+        "totalAmount",
+        "status",
+      ];
+      const validSortOrders = ["asc", "desc"];
+
+      const orderBy = {
+        [validSortFields.includes(sortBy) ? sortBy : "createdAt"]:
+          validSortOrders.includes(sortOrder) ? sortOrder : "desc",
+      };
+
+      const [orders, total] = await Promise.all([
+        prisma.order.findMany({
+          where,
+          include: {
+            customer: {
+              select: {
+                id: true,
+                name: true,
+                phoneNumber: true,
+                email: true,
+              },
+            },
+            supplier: {
+              select: {
+                id: true,
+                name: true,
+                phoneNumber: true,
+                supplier: {
+                  select: {
+                    shopName: true,
+                    shopAddress: true,
+                  },
+                },
+              },
+            },
+            dropoffPoint: {
+              select: {
+                id: true,
+                name: true,
+                address: true,
+                city: true,
+                state: true,
+                pincode: true,
+                contactNumber: true,
+              },
+            },
+            items: {
+              include: {
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    image: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy,
+          take: limitNum,
+          skip: (pageNum - 1) * limitNum,
+        }),
+        prisma.order.count({ where }),
+      ]);
+
+      // Add computed fields for better frontend handling
+      const enrichedOrders = orders.map((order) => ({
+        ...order,
+        canAssignDelivery: order.status !== "cancelled" && !order.delivery,
+        hasDropoffPoint: !!order.dropoffPointId,
+        itemCount: order.items.length,
+        totalItems: order.items.reduce((sum, item) => sum + item.quantity, 0),
+        supplierInfo: {
+          name: order.supplier?.name || "Unknown Supplier",
+          shopName: order.supplier?.supplier?.shopName || "Unknown Shop",
+          shopAddress:
+            order.supplier?.supplier?.shopAddress || "Unknown Address",
+        },
+        customerInfo: {
+          name: order.customerName,
+          phone: order.customerMobile,
+          email: order.customerEmail,
+          whatsapp: order.customerWhatsapp,
+        },
+      }));
+
+      res.json({
+        orders: enrichedOrders,
+        pagination: {
+          totalPages: Math.ceil(total / limitNum),
+          currentPage: pageNum,
+          totalItems: total,
+          itemsPerPage: limitNum,
+          hasNextPage: pageNum < Math.ceil(total / limitNum),
+          hasPrevPage: pageNum > 1,
+        },
+        filters: {
+          status: status || null,
+          customerName: customerName || null,
+          orderCode: orderCode || null,
+          dropoffPointId: dropoffPointId || null,
+        },
+        sorting: {
+          sortBy,
+          sortOrder,
+        },
+        summary: {
+          totalPendingOrders: total,
+          ordersWithDropoffPoints: enrichedOrders.filter(
+            (order) => order.hasDropoffPoint
+          ).length,
+          ordersWithoutDropoffPoints: enrichedOrders.filter(
+            (order) => !order.hasDropoffPoint
+          ).length,
+        },
+      });
+    } catch (error) {
+      console.error("Get pending assignment orders error:", error);
+      res.status(500).json({ message: "Server error", error: error.message });
+    }
+  }
+);
+
 // Get all deliveries
 router.get("/deliveries", auth, requireAdmin, async (req, res) => {
   try {
