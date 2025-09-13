@@ -4,7 +4,7 @@ This document outlines the implementation of the scrolling notice points feature
 
 ## Overview
 
-The scrolling notice points feature allows administrators to add, edit, and remove notice messages that will be displayed as a scrolling ticker on various pages of the frontend website. These notices can include text and emoji characters.
+The scrolling notice points feature allows administrators to add, edit, and remove notice messages that will be displayed as a scrolling ticker on various pages of the frontend website.
 
 ## Database Model
 
@@ -12,7 +12,6 @@ A new `Notice` model has been added to the database schema with the following fi
 
 - `id`: Unique identifier for the notice
 - `message`: The text content of the notice
-- `emoji`: Optional emoji to display alongside the message
 - `priority`: Numeric value to determine display order (higher values shown first)
 - `status`: Either 'active' or 'inactive'
 - `startDate`: When the notice should start being displayed
@@ -100,9 +99,6 @@ const NoticeScroller = () => {
       <div className="notice-scroller">
         {notices.map((notice) => (
           <div key={notice.id} className="notice-item">
-            {notice.emoji && (
-              <span className="notice-emoji">{notice.emoji}</span>
-            )}
             <span className="notice-message">{notice.message}</span>
           </div>
         ))}
@@ -140,11 +136,6 @@ Add the following CSS to style the notice scroller:
   margin-right: 2rem;
 }
 
-.notice-emoji {
-  font-size: 1.2rem;
-  margin-right: 0.5rem;
-}
-
 .notice-message {
   font-weight: 500;
 }
@@ -166,7 +157,6 @@ Place the `NoticeScroller` component at the top of the main layout or on specifi
 ## Best Practices
 
 1. Keep notices concise and to the point
-2. Use emojis sparingly to highlight important notices
-3. Set appropriate start and end dates for time-sensitive announcements
-4. Remove or deactivate outdated notices
-5. Use priority to control which notices appear first in the scroller
+2. Set appropriate start and end dates for time-sensitive announcements
+3. Remove or deactivate outdated notices
+4. Use priority to control which notices appear first in the scroller

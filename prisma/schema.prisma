@@ -290,7 +290,6 @@ model CartItem {
 model Notice {
   id        String       @id @default(uuid())
   message   String
-  emoji     String?
   type      NoticeType   @default(announcement)
   priority  Int          @default(0)
   status    NoticeStatus @default(active)

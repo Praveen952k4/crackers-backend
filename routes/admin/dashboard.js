@@ -16,7 +16,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       totalProducts,
       totalDropoffPoints,
       revenueAgg,
-      recentOrders,
+      // recentOrders,
       recentContacts,
     ] = await Promise.all([
       prisma.order.count(),
@@ -31,39 +31,46 @@ router.get("/", auth, requireAdmin, async (req, res) => {
           status: { in: ["confirmed", "packed", "dispatched", "delivered"] },
         },
       }),
-      prisma.order.findMany({
-        include: {
-          customer: true,
-          supplier: {
-            include: {
-              supplier: true,
-              user: {
-                select: {
-                  name: true,
-                  phoneNumber: true,
-                },
-              },
-            },
-          },
-          items: {
-            include: {
-              product: {
-                select: {
-                  name: true,
-                  productCategory: {
-                    select: {
-                      id: true,
-                      name: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-        take: 5,
-      }),
+      // prisma.order.findMany({
+      //   include: {
+      //     customer: {
+      //       select: {
+      //         name: true,
+      //         phoneNumber: true,
+      //         email: true,
+      //       },
+      //     },
+      //     supplier: {
+      //       select: {
+      //         name: true,
+      //         phoneNumber: true,
+      //         supplier: {
+      //           select: {
+      //             shopName: true,
+      //             shopAddress: true,
+      //           },
+      //         },
+      //       },
+      //     },
+      //     items: {
+      //       include: {
+      //         product: {
+      //           select: {
+      //             name: true,
+      //             productCategory: {
+      //               select: {
+      //                 id: true,
+      //                 name: true,
+      //               },
+      //             },
+      //           },
+      //         },
+      //       },
+      //     },
+      //   },
+      //   orderBy: { createdAt: "desc" },
+      //   take: 5,
+      // }),
       prisma.contact.findMany({
         include: {
           repliedBy: {
@@ -87,7 +94,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
         totalDropoffPoints,
         totalRevenue: revenueAgg._sum.totalAmount || 0,
       },
-      recentOrders,
+      // recentOrders,
       recentContacts,
     });
   } catch (error) {

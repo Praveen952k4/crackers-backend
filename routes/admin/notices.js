@@ -14,10 +14,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       ...(type ? { type } : {}),
       ...(search
         ? {
-            OR: [
-              { message: { contains: search, mode: "insensitive" } },
-              { emoji: { contains: search, mode: "insensitive" } },
-            ],
+            message: { contains: search, mode: "insensitive" },
           }
         : {}),
     };
@@ -135,8 +132,7 @@ router.get("/:id", auth, requireAdmin, async (req, res) => {
 // Create a new notice
 router.post("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { message, emoji, type, priority, status, startDate, endDate } =
-      req.body;
+    const { message, type, priority, status, startDate, endDate } = req.body;
 
     // Validation
     if (!message || message.trim() === "") {
@@ -151,14 +147,13 @@ router.post("/", auth, requireAdmin, async (req, res) => {
           "Invalid type. Must be one of: announcement, offer, flash, update",
       });
     }
-    console.log(req.user)
+    console.log(req.user);
     const notice = await prisma.notice.create({
       data: {
         message,
-        emoji: emoji || null,
         type: type || "announcement",
         priority: priority || 0,
-        status: status ? "active" : 'inactive',
+        status: status ? "active" : "inactive",
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
         createdBy: req.user.userId,
@@ -176,8 +171,7 @@ router.post("/", auth, requireAdmin, async (req, res) => {
 router.put("/:id", auth, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    const { message, emoji, type, priority, status, startDate, endDate } =
-      req.body;
+    const { message, type, priority, status, startDate, endDate } = req.body;
 
     // Validation
     if (!message || message.trim() === "") {
@@ -205,10 +199,9 @@ router.put("/:id", auth, requireAdmin, async (req, res) => {
       where: { id },
       data: {
         message,
-        emoji: emoji || null,
         type: type || existingNotice.type,
         priority: priority !== undefined ? priority : existingNotice.priority,
-        status: status ? 'active' : 'inactive' || existingNotice.status,
+        status: status ? "active" : "inactive" || existingNotice.status,
         startDate: startDate ? new Date(startDate) : existingNotice.startDate,
         endDate: endDate ? new Date(endDate) : existingNotice.endDate,
       },
