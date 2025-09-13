@@ -181,6 +181,7 @@ model Order {
   supplierUserId   String
   dropoffPointId   String?
   paymentMode      PaymentMode?
+  numberOfCartons  Int?          // Number of cartons set by supplier when packing
   delivery         Delivery?
   customer         User          @relation("OrderCustomer", fields: [customerUserId], references: [id])
   dropoffPoint     DropoffPoint? @relation(fields: [dropoffPointId], references: [id])

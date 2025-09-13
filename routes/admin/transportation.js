@@ -482,14 +482,18 @@ router.get(
       const pageNum = Math.max(1, parseInt(page));
       const limitNum = Math.min(50, Math.max(1, parseInt(limit))); // Max 50 items per page
 
-      // Build where clause for orders without deliveries
+      // Build where clause for orders without deliveries that are ready for assignment
       const where = {
         delivery: null, // Orders that don't have a delivery assigned
         status: { not: "cancelled" }, // Exclude cancelled orders
+        // Prefer packed orders (ready for delivery assignment)
+        status: status ? status : "packed", // Default to showing packed orders first
       };
 
-      // Additional filters
-      if (status) {
+      // If no specific status filter, show packed orders primarily
+      if (!status) {
+        where.status = "packed";
+      } else {
         const validStatuses = ["pending", "confirmed", "packed", "dispatched"];
         if (validStatuses.includes(status)) {
           where.status = status;
@@ -587,8 +591,13 @@ router.get(
       // Add computed fields for better frontend handling
       const enrichedOrders = orders.map((order) => ({
         ...order,
-        canAssignDelivery: order.status !== "cancelled" && !order.delivery,
+        canAssignDelivery:
+          order.status === "packed" && !order.delivery && order.numberOfCartons,
         hasDropoffPoint: !!order.dropoffPointId,
+        hasCartonCount: !!order.numberOfCartons,
+        isPacked: order.status === "packed",
+        isReadyForDelivery:
+          order.status === "packed" && order.numberOfCartons && !order.delivery,
         itemCount: order.items.length,
         totalItems: order.items.reduce((sum, item) => sum + item.quantity, 0),
         supplierInfo: {
@@ -627,11 +636,18 @@ router.get(
         },
         summary: {
           totalPendingOrders: total,
+          packedOrders: enrichedOrders.filter((order) => order.isPacked).length,
+          readyForDelivery: enrichedOrders.filter(
+            (order) => order.isReadyForDelivery
+          ).length,
           ordersWithDropoffPoints: enrichedOrders.filter(
             (order) => order.hasDropoffPoint
           ).length,
           ordersWithoutDropoffPoints: enrichedOrders.filter(
             (order) => !order.hasDropoffPoint
+          ).length,
+          ordersWithCartons: enrichedOrders.filter(
+            (order) => order.hasCartonCount
           ).length,
         },
       });
@@ -787,19 +803,12 @@ router.get("/deliveries", auth, requireAdmin, async (req, res) => {
 // Assign delivery to transporter
 router.post("/deliveries", auth, requireAdmin, async (req, res) => {
   try {
-    const { orderId, transporterUserId, numberOfCartons, notes } = req.body;
+    const { orderId, transporterUserId, notes } = req.body;
 
-    // Validate required fields
-    if (!orderId || !transporterUserId || !numberOfCartons) {
+    // Validate required fields - numberOfCartons is now taken from order
+    if (!orderId || !transporterUserId) {
       return res.status(400).json({
-        message: "orderId, transporterUserId, and numberOfCartons are required",
-      });
-    }
-
-    // Validate numberOfCartons
-    if (numberOfCartons <= 0 || !Number.isInteger(Number(numberOfCartons))) {
-      return res.status(400).json({
-        message: "numberOfCartons must be a positive integer",
+        message: "orderId and transporterUserId are required",
       });
     }
 
@@ -833,6 +842,23 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
 
     if (!existingOrder) {
       return res.status(404).json({ message: "Order not found" });
+    }
+
+    // Enforce the proper flow: Order must be packed before delivery assignment
+    if (existingOrder.status !== "packed") {
+      return res.status(400).json({
+        message: "Order must be packed by supplier before delivery assignment",
+        currentStatus: existingOrder.status,
+        suggestion: "Ask the supplier to pack the order first",
+      });
+    }
+
+    // Order must have carton count set by supplier
+    if (!existingOrder.numberOfCartons || existingOrder.numberOfCartons <= 0) {
+      return res.status(400).json({
+        message: "Order must have carton count set by supplier",
+        suggestion: "Ask the supplier to pack the order with carton count",
+      });
     }
 
     // Check if this is a reassignment (delivery already exists)
@@ -912,7 +938,7 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
       ? await prisma.delivery.update({
           where: { id: existingOrder.delivery.id },
           data: {
-            numberOfCartons: Number(numberOfCartons),
+            numberOfCartons: existingOrder.numberOfCartons, // Use carton count from order
             transporterUserId: transporterUserId,
             // Reset status to assigned if it was in_transit during reassignment
             ...(existingOrder.delivery.status === "in_transit" && {
@@ -972,7 +998,7 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
       : await prisma.delivery.create({
           data: {
             order: { connect: { id: orderId } },
-            numberOfCartons: Number(numberOfCartons),
+            numberOfCartons: existingOrder.numberOfCartons, // Use carton count from order
             destination,
             pickupPoint,
             customerName: existingOrder.customerName,

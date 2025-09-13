@@ -176,12 +176,15 @@ router.patch("/:orderId/pack", auth, requireSupplier, async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    // Begin a transaction to update both order and delivery
+    // Begin a transaction to update the order
     const result = await prisma.$transaction(async (prisma) => {
-      // Update the order status to packed
+      // Update the order status to packed and store the carton count
       const updatedOrder = await prisma.order.update({
         where: { id: req.params.orderId },
-        data: { status: "packed" },
+        data: {
+          status: "packed",
+          numberOfCartons: numberOfCartons,
+        },
         include: {
           customer: {
             select: {
@@ -203,11 +206,17 @@ router.patch("/:orderId/pack", auth, requireSupplier, async (req, res) => {
             },
           },
           dropoffPoint: true,
+          delivery: {
+            include: {
+              dropoffPoint: true,
+            },
+          },
         },
       });
 
-      let delivery;
+      let delivery = null;
 
+      // Only update delivery if it already exists (assigned by admin)
       if (order.delivery) {
         // Update the existing delivery with the number of cartons
         delivery = await prisma.delivery.update({
@@ -231,48 +240,19 @@ router.patch("/:orderId/pack", auth, requireSupplier, async (req, res) => {
             dropoffPoint: true,
           },
         });
-      } else {
-        // Create a new delivery record if it doesn't exist
-        delivery = await prisma.delivery.create({
-          data: {
-            order: { connect: { id: order.id } },
-            numberOfCartons,
-            destination: order.deliveryAddress,
-            pickupPoint: "Supplier warehouse", // Default value, could be made configurable
-            customerName: order.customerName,
-            customerContactNumber: order.customerMobile,
-            dropoffPoint: order.dropoffPointId
-              ? { connect: { id: order.dropoffPointId } }
-              : undefined,
-            notes: order.notes,
-            status: "assigned",
-          },
-          include: {
-            order: {
-              select: {
-                id: true,
-                orderCode: true,
-                customerName: true,
-                customerMobile: true,
-                customerEmail: true,
-                paymentMode: true,
-                paymentStatus: true,
-                totalAmount: true,
-              },
-            },
-            dropoffPoint: true,
-          },
-        });
       }
+      // If no delivery exists, carton count is stored on order for later use
 
       return { order: updatedOrder, delivery };
     });
 
     res.json({
-      message:
-        "Order marked as packed successfully with specified number of cartons",
+      message: order.delivery
+        ? "Order marked as packed successfully and delivery updated with carton count"
+        : "Order marked as packed successfully. Delivery will be assigned by admin.",
       order: result.order,
       delivery: result.delivery,
+      requiresDeliveryAssignment: !order.delivery,
     });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
