@@ -33,4 +33,29 @@ router.get("/", async (req, res) => {
   }
 });
 
+// Min Cart value
+router.get("/:settingKey", async (req, res) => {
+  try {
+    const { settingKey } = req.params;
+
+    const setting = await prisma.adminSettings.findFirst({
+      where: {
+        settingKey: settingKey.toUpperCase(),
+        isActive: true,
+      },
+    });
+
+    if (!setting) {
+      return res.status(404).json({ message: "Setting not found" });
+    }
+
+    res.json({
+      message: "Setting retrieved successfully",
+      setting,
+    });
+  } catch (error) {
+    console.error("Error fetching setting:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+}); 
 module.exports = router;

@@ -59,7 +59,9 @@ router.get("/", async (req, res) => {
       sortBy = "name",
       sortOrder = "asc",
     } = req.query;
-
+    
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit, 10) || 10);
     const where = {
       isActive: true,
       ...(categoryId ? { categoryId } : {}),
@@ -102,8 +104,8 @@ router.get("/", async (req, res) => {
           },
         },
         orderBy,
-        take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit),
+        take: limitNum,
+        skip: (pageNum - 1) * limitNum,
       }),
       prisma.product.count({ where }),
     ]);
