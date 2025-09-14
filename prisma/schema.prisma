@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -44,10 +44,10 @@ model Supplier {
   shopName       String
   shopAddress    String
   activeYears    Int
-  brandsProvided String[]
+  brandsProvided Json
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
-  offers         String[]
+  offers         Json
   shopQuality    String?
   rating         Float?
   orders         OrderItem[]
@@ -100,7 +100,7 @@ model TransporterDropoffPoint {
 }
 
 model OtpCode {
-  id             String    @id @default(cuid())
+  id             String    @id @default(uuid())
   userId         String
   channel        String
   destination    String
@@ -304,7 +304,7 @@ model Notice {
 model playing_with_neon {
   id    Int    @id @default(autoincrement())
   name  String
-  value Float? @db.Real
+  value Float?
 }
 
 model AdminSettings {
