@@ -205,11 +205,81 @@ async function sendOrderConfirmationSms({
   }
 }
 
+/**
+ * Parse full phone number into country code and mobile number
+ * @param {string} fullPhoneNumber - Full phone number (e.g., '+911234567890' or '911234567890')
+ * @returns {{countryCode: string, mobileNumber: string}}
+ */
+function parsePhoneNumber(fullPhoneNumber) {
+  // Remove any non-numeric characters except +
+  let cleaned = fullPhoneNumber.replace(/[^\d+]/g, "");
+
+  // Remove + if present
+  if (cleaned.startsWith("+")) {
+    cleaned = cleaned.substring(1);
+  }
+
+  // Default to India (91) if no country code detected
+  let countryCode = "91";
+  let mobileNumber = cleaned;
+
+  // Common country code patterns
+  if (cleaned.startsWith("91") && cleaned.length === 12) {
+    // India: +91 followed by 10 digits
+    countryCode = "91";
+    mobileNumber = cleaned.substring(2);
+  } else if (cleaned.startsWith("1") && cleaned.length === 11) {
+    // US/Canada: +1 followed by 10 digits
+    countryCode = "1";
+    mobileNumber = cleaned.substring(1);
+  } else if (cleaned.length === 10) {
+    // Assume it's a local number without country code (default to India)
+    countryCode = "91";
+    mobileNumber = cleaned;
+  }
+
+  return { countryCode, mobileNumber };
+}
+
+/**
+ * Send OTP to a phone number (wrapper that handles full phone numbers)
+ * @param {string} phoneNumber - Full phone number with or without country code
+ * @param {string} channel - 'sms' or 'whatsapp'
+ * @param {number} otpLength - Optional, default 4
+ * @returns {Promise<{success: boolean, verificationId?: string, mobileNumber?: string, error?: string}>}
+ */
+async function sendOtpToPhone({ phoneNumber, channel = "sms", otpLength = 4 }) {
+  try {
+    const { countryCode, mobileNumber } = parsePhoneNumber(phoneNumber);
+    const flowType = channel.toUpperCase() === "WHATSAPP" ? "WHATSAPP" : "SMS";
+
+    const result = await sendOtpVerifyNow({
+      countryCode,
+      mobileNumber,
+      flowType,
+      otpLength,
+    });
+
+    return {
+      success: true,
+      verificationId: result.verificationId,
+      mobileNumber: result.mobileNumber,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error.message,
+    };
+  }
+}
+
 module.exports = {
   sendOtpVerifyNow,
   validateOtpVerifyNow,
   sendSmsConfirmation,
   sendOrderConfirmationSms,
+  sendOtpToPhone,
+  parsePhoneNumber,
   isTokenConfigured,
   getTokenStatusMessage,
 };
