@@ -7,7 +7,7 @@ const router = express.Router();
 // Get all notices
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status, type, search } = req.query;
+    const { status, type, search } = req.query;
 
     const where = {
       ...(status ? { status } : {}),
@@ -23,20 +23,13 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       prisma.notice.findMany({
         where,
         orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-        take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit),
       }),
       prisma.notice.count({ where }),
     ]);
 
     res.json({
       notices,
-      pagination: {
-        total,
-        page: Number(page),
-        limit: Number(limit),
-        pages: Math.ceil(total / Number(limit)),
-      },
+      total,
     });
   } catch (error) {
     console.error("Error fetching notices:", error);

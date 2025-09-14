@@ -13,7 +13,7 @@ const router = express.Router();
 // Get all product categories
 router.get("/categories", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, search } = req.query;
+    const { search } = req.query;
     const where = {
       ...(search
         ? {
@@ -33,16 +33,12 @@ router.get("/categories", auth, requireAdmin, async (req, res) => {
           },
         },
         orderBy: { name: "asc" },
-        take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit),
       }),
       prisma.productCategory.count({ where }),
     ]);
 
     res.json({
       categories,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
       total,
     });
   } catch (error) {
@@ -105,7 +101,7 @@ router.post(
         data: {
           name,
           image: imageUrl, // Can be null if no image uploaded
-          isActive: isActive === 'true' ? true : false,
+          isActive: isActive === "true" ? true : false,
         },
       });
 
@@ -172,7 +168,7 @@ router.put(
         data: {
           name,
           image: imageUrl, // Will be existing image or new image or null
-          isActive: isActive === 'true' ? true : false,
+          isActive: isActive === "true" ? true : false,
         },
       });
 

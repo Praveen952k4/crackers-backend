@@ -7,7 +7,7 @@ const router = express.Router();
 // Get all coupons
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, isActive } = req.query;
+    const { isActive } = req.query;
     const where =
       isActive !== undefined ? { isActive: isActive === "true" } : {};
     const [coupons, total] = await Promise.all([
@@ -17,15 +17,11 @@ router.get("/", auth, requireAdmin, async (req, res) => {
           createdBy: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: "desc" },
-        take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit),
       }),
       prisma.coupon.count({ where }),
     ]);
     res.json({
       coupons,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
       total,
     });
   } catch (error) {
@@ -54,11 +50,9 @@ router.post("/", auth, requireAdmin, async (req, res) => {
     }
 
     if (!["fixed", "percentage"].includes(discountType)) {
-      return res
-        .status(400)
-        .json({
-          message: "Invalid discount type. Must be 'fixed' or 'percentage'",
-        });
+      return res.status(400).json({
+        message: "Invalid discount type. Must be 'fixed' or 'percentage'",
+      });
     }
 
     if (Number(discountValue) <= 0) {
@@ -137,11 +131,9 @@ router.put("/:couponId", auth, requireAdmin, async (req, res) => {
 
     // Validation
     if (discountType && !["fixed", "percentage"].includes(discountType)) {
-      return res
-        .status(400)
-        .json({
-          message: "Invalid discount type. Must be 'fixed' or 'percentage'",
-        });
+      return res.status(400).json({
+        message: "Invalid discount type. Must be 'fixed' or 'percentage'",
+      });
     }
 
     if (discountValue && Number(discountValue) <= 0) {

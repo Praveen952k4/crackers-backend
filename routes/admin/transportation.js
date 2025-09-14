@@ -7,7 +7,18 @@ const router = express.Router();
 // Get all transport agents for delivery assignment
 router.get("/transporters", auth, requireAdmin, async (req, res) => {
   try {
-    const { isActive = true, dropoffPointId } = req.query;
+    const {
+      page = 1,
+      limit = 25,
+      isActive = true,
+      dropoffPointId,
+      sortBy = "name",
+      sortOrder = "asc",
+    } = req.query;
+
+    // Validate pagination
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit))); // Max 50 items per page
 
     // Build where clause for filtering
     const where = {
@@ -17,6 +28,18 @@ router.get("/transporters", auth, requireAdmin, async (req, res) => {
         isNot: null,
       },
     };
+
+    // Validate sort options
+    const validSortFields = ["name", "phoneNumber", "createdAt"];
+    const validSortOrders = ["asc", "desc"];
+
+    const orderBy = {
+      [validSortFields.includes(sortBy) ? sortBy : "name"]:
+        validSortOrders.includes(sortOrder) ? sortOrder : "asc",
+    };
+
+    // Get total count for pagination (before dropoffPoint filtering)
+    const totalCount = await prisma.user.count({ where });
 
     // Get transporters with their details and assigned dropoff points
     const transporters = await prisma.user.findMany({
@@ -58,9 +81,9 @@ router.get("/transporters", auth, requireAdmin, async (req, res) => {
           },
         },
       },
-      orderBy: {
-        name: "asc",
-      },
+      orderBy,
+      take: limitNum,
+      skip: (pageNum - 1) * limitNum,
     });
 
     // Filter by specific dropoff point if requested
@@ -87,10 +110,21 @@ router.get("/transporters", auth, requireAdmin, async (req, res) => {
 
     res.json({
       transporters: enrichedTransporters,
-      total: enrichedTransporters.length,
+      pagination: {
+        totalPages: Math.ceil(totalCount / limitNum),
+        currentPage: pageNum,
+        totalItems: totalCount,
+        itemsPerPage: limitNum,
+        hasNextPage: pageNum < Math.ceil(totalCount / limitNum),
+        hasPrevPage: pageNum > 1,
+      },
       filters: {
         isActive: isActive === "true" || isActive === true,
         dropoffPointId: dropoffPointId || null,
+      },
+      sorting: {
+        sortBy,
+        sortOrder,
       },
     });
   } catch (error) {

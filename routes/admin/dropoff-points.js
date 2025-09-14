@@ -7,7 +7,7 @@ const router = express.Router();
 // Get all dropoff points
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status, city, search } = req.query;
+    const { status, city, search } = req.query;
     const where = {
       ...(status ? { status } : {}),
       ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
@@ -45,16 +45,12 @@ router.get("/", auth, requireAdmin, async (req, res) => {
           },
         },
         orderBy: { createdAt: "desc" },
-        take: Number(limit),
-        skip: (Number(page) - 1) * Number(limit),
       }),
       prisma.dropoffPoint.count({ where }),
     ]);
 
     res.json({
       dropoffPoints,
-      totalPages: Math.ceil(total / limit),
-      currentPage: parseInt(page),
       total,
     });
   } catch (error) {
@@ -128,7 +124,7 @@ router.post("/", auth, requireAdmin, async (req, res) => {
         pincode,
         contactNumber,
         coordinates,
-        status: status ? "active" : 'inactive',
+        status: status ? "active" : "inactive",
       },
     });
 
@@ -168,7 +164,7 @@ router.put("/:id", auth, requireAdmin, async (req, res) => {
         pincode,
         contactNumber,
         coordinates,
-        status: status ? "active" : 'inactive',
+        status: status ? "active" : "inactive",
         isActive: status,
       },
     });
