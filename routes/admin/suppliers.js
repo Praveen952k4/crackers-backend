@@ -164,6 +164,7 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
       name,
       email,
       phoneNumber,
+      password,
       shopName,
       shopAddress,
       activeYears,
@@ -174,15 +175,22 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
     } = req.body;
 
     const result = await prisma.$transaction(async (prismaTx) => {
+      // Prepare user data update
+      const userData = {
+        name,
+        email,
+        phoneNumber,
+        isBlacklisted: isBlacklisted !== undefined ? isBlacklisted : undefined,
+      };
+
+      // Hash password if provided
+      if (password) {
+        userData.password = await bcrypt.hash(password, 10);
+      }
+
       const user = await prismaTx.user.update({
         where: { id: req.params.supplierId },
-        data: {
-          name,
-          email,
-          phoneNumber,
-          isBlacklisted:
-            isBlacklisted !== undefined ? isBlacklisted : undefined,
-        },
+        data: userData,
       });
 
       const supplier = await prismaTx.supplier.update({
