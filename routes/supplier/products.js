@@ -7,7 +7,14 @@ const router = express.Router();
 // Get supplier's products
 router.get("/", auth, requireSupplier, async (req, res) => {
   try {
-    const { page = 1, limit = 10, categoryId, search } = req.query;
+    const {
+      page = 1,
+      limit = 10,
+      categoryId,
+      search,
+      sortBy = "createdAt",
+      sortOrder = "desc",
+    } = req.query;
 
     const supplier = await prisma.supplier.findUnique({
       where: { id: req.user.userId },
@@ -28,10 +35,21 @@ router.get("/", auth, requireSupplier, async (req, res) => {
           }
         : {}),
     };
+
+    // Configure sorting based on sortBy parameter
+    const orderBy =
+      sortBy === "price"
+        ? { originalMRP: sortOrder === "desc" ? "desc" : "asc" }
+        : sortBy === "category"
+        ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
+        : sortBy === "name"
+        ? { name: sortOrder === "desc" ? "desc" : "asc" }
+        : { createdAt: sortOrder === "desc" ? "desc" : "asc" };
+
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy,
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
         include: {

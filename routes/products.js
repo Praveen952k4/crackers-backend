@@ -51,15 +51,15 @@ router.get("/", async (req, res) => {
   try {
     const {
       page = 1,
-      limit = 10,
+      limit = 24,
       categoryId,
       search,
       minPrice,
       maxPrice,
-      sortBy = "name",
+      sortBy = "category",
       sortOrder = "asc",
     } = req.query;
-    
+
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.max(1, parseInt(limit, 10) || 10);
     const where = {

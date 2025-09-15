@@ -209,8 +209,8 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
-// Delete supplier
 
+// Delete supplier
 router.delete("/:supplierId", auth, requireAdmin, async (req, res) => {
   try {
     const supplierId = req.params.supplierId;

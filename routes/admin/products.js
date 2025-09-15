@@ -267,7 +267,15 @@ router.delete("/categories/:id", auth, requireAdmin, async (req, res) => {
 // Get all products
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { page = 1, limit = 10, categoryId, search } = req.query;
+    const {
+      page = 1,
+      limit = 24,
+      categoryId,
+      search,
+      sortBy = "category",
+      sortOrder = "asc",
+    } = req.query;
+
     const where = {
       ...(categoryId ? { categoryId } : {}),
       ...(search
@@ -279,6 +287,17 @@ router.get("/", auth, requireAdmin, async (req, res) => {
           }
         : {}),
     };
+
+    // Configure sorting based on sortBy parameter
+    const orderBy =
+      sortBy === "price"
+        ? { originalMRP: sortOrder === "desc" ? "desc" : "asc" }
+        : sortBy === "category"
+        ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
+        : sortBy === "name"
+        ? { name: sortOrder === "desc" ? "desc" : "asc" }
+        : { createdAt: sortOrder === "desc" ? "desc" : "asc" };
+
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
@@ -292,7 +311,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
             },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy,
         take: Number(limit),
         skip: (Number(page) - 1) * Number(limit),
       }),
