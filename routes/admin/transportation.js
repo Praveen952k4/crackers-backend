@@ -1,4 +1,5 @@
 const express = require("express");
+const bcrypt = require("bcryptjs");
 const { auth, requireAdmin } = require("../../middleware/auth");
 const { prisma } = require("../../lib/prisma");
 
@@ -215,13 +216,19 @@ router.post("/transporters", auth, requireAdmin, async (req, res) => {
 
     // Create user and transporter in a transaction
     const result = await prisma.$transaction(async (prisma) => {
+      // Hash password if provided
+      let hashedPassword = null;
+      if (password && password.trim() !== "") {
+        hashedPassword = await bcrypt.hash(password.trim(), 10);
+      }
+
       // Create user
       const user = await prisma.user.create({
         data: {
           name,
           phoneNumber,
           email: email || null,
-          password: password || null, // Password can be null for admin-created accounts
+          password: hashedPassword, // Store hashed password or null for admin-created accounts
           role: "transporter",
           isFullyRegistered: true,
         },
@@ -313,6 +320,7 @@ router.post(
         name,
         phoneNumber,
         email,
+        password,
         vehicleName,
         vehicleNumber,
         driverContactNumber,
@@ -396,6 +404,12 @@ router.post(
 
       // Update in transaction
       const result = await prisma.$transaction(async (prisma) => {
+        // Hash password if provided
+        let hashedPassword = null;
+        if (password && password.trim() !== "") {
+          hashedPassword = await bcrypt.hash(password.trim(), 10);
+        }
+
         // Update user details
         const updatedUser = await prisma.user.update({
           where: { id: transporterId },
@@ -403,6 +417,7 @@ router.post(
             ...(name && { name }),
             ...(phoneNumber && { phoneNumber }),
             ...(email !== undefined && { email: email || null }),
+            ...(hashedPassword && { password: hashedPassword }),
             ...(isBlacklisted !== undefined && { isBlacklisted }),
           },
         });

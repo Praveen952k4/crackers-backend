@@ -34,6 +34,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
         where,
         select: {
           id: true,
+          offers: true,
           shopAddress: true,
           shopName: true,
           activeYears: true,
@@ -98,7 +99,8 @@ router.post("/", auth, requireAdmin, async (req, res) => {
       activeYears,
       brandsProvided,
       shopQuality,
-      rating
+      rating,
+      offers,
     } = req.body;
 
     // Check for existing user
@@ -135,7 +137,8 @@ router.post("/", auth, requireAdmin, async (req, res) => {
           activeYears: parseInt(activeYears) || 0,
           brandsProvided: brandsProvided || [],
           shopQuality: shopQuality,
-          rating: Number(rating)
+          rating: Number(rating),
+          offers: offers || [],
         },
       });
 
@@ -167,7 +170,7 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
       brandsProvided,
       isBlacklisted,
       offers,
-      shopQuality
+      shopQuality,
     } = req.body;
 
     const result = await prisma.$transaction(async (prismaTx) => {
@@ -177,7 +180,8 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
           name,
           email,
           phoneNumber,
-          isBlacklisted: isBlacklisted !== undefined ? isBlacklisted : undefined,
+          isBlacklisted:
+            isBlacklisted !== undefined ? isBlacklisted : undefined,
         },
       });
 
@@ -186,7 +190,8 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
         data: {
           shopName,
           shopAddress,
-          activeYears: activeYears !== undefined ? parseInt(activeYears) : undefined,
+          activeYears:
+            activeYears !== undefined ? parseInt(activeYears) : undefined,
           brandsProvided: brandsProvided || undefined,
           offers: Array.isArray(offers) ? offers : undefined,
         },
@@ -241,6 +246,5 @@ router.delete("/:supplierId", auth, requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Server error", error: error.message });
   }
 });
-
 
 module.exports = router;
