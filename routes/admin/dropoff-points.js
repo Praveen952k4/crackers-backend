@@ -10,16 +10,16 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     const { status, city, search } = req.query;
     const where = {
       ...(status ? { status } : {}),
-      ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
+      ...(city ? { city: { contains: city } } : {}),
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { address: { contains: search, mode: "insensitive" } },
-              { landmark: { contains: search, mode: "insensitive" } },
-              { city: { contains: search, mode: "insensitive" } },
-              { state: { contains: search, mode: "insensitive" } },
-              { pincode: { contains: search, mode: "insensitive" } },
+              { name: { contains: search } },
+              { address: { contains: search } },
+              { landmark: { contains: search } },
+              { city: { contains: search } },
+              { state: { contains: search } },
+              { pincode: { contains: search } },
             ],
           }
         : {}),

@@ -14,12 +14,12 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { email: { contains: search, mode: "insensitive" } },
-              { phoneNumber: { contains: search, mode: "insensitive" } },
+              { name: { contains: search } },
+              { email: { contains: search } },
+              { phoneNumber: { contains: search } },
               {
                 customer: {
-                  whatsappNumber: { contains: search, mode: "insensitive" },
+                  whatsappNumber: { contains: search },
                 },
               },
             ],

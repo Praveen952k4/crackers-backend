@@ -13,9 +13,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     const where = {
       ...(status ? { status } : {}),
       ...(supplier ? { supplierId: supplier } : {}),
-      ...(orderId
-        ? { orderCode: { contains: orderId, mode: "insensitive" } }
-        : {}),
+      ...(orderId ? { orderCode: { contains: orderId } } : {}),
     };
     const [orders, total] = await Promise.all([
       prisma.order.findMany({

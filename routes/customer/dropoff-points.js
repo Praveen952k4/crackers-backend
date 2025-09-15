@@ -12,10 +12,8 @@ router.get("/", auth, requireCustomer, async (req, res) => {
     const where = {
       isActive: true,
       status: "active",
-      ...(city ? { city: { contains: city, mode: "insensitive" } } : {}),
-      ...(pincode
-        ? { pincode: { contains: pincode, mode: "insensitive" } }
-        : {}),
+      ...(city ? { city: { contains: city } } : {}),
+      ...(pincode ? { pincode: { contains: pincode } } : {}),
     };
 
     const dropoffPoints = await prisma.dropoffPoint.findMany({

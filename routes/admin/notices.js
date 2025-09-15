@@ -14,7 +14,7 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       ...(type ? { type } : {}),
       ...(search
         ? {
-            message: { contains: search, mode: "insensitive" },
+            message: { contains: search },
           }
         : {}),
     };

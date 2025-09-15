@@ -17,7 +17,7 @@ router.get("/categories", auth, requireAdmin, async (req, res) => {
     const where = {
       ...(search
         ? {
-            name: { contains: search, mode: "insensitive" },
+            name: { contains: search },
           }
         : {}),
     };
@@ -281,8 +281,8 @@ router.get("/", auth, requireAdmin, async (req, res) => {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { description: { contains: search, mode: "insensitive" } },
+              { name: { contains: search } },
+              { description: { contains: search } },
             ],
           }
         : {}),
