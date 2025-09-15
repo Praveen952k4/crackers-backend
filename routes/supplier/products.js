@@ -12,8 +12,8 @@ router.get("/", auth, requireSupplier, async (req, res) => {
       limit = 10,
       categoryId,
       search,
-      sortBy = "createdAt",
-      sortOrder = "desc",
+      sortBy = "category",
+      sortOrder = "asc",
     } = req.query;
 
     const supplier = await prisma.supplier.findUnique({
