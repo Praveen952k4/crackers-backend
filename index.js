@@ -61,7 +61,9 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 // Serve static files (uploaded images) - use absolute path to ensure it works
 const path = require("path");
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+// Use environment variable for uploads directory, fallback to GoDaddy public_html
+const uploadsDir = process.env.UPLOADS_DIR || path.join(__dirname, "uploads");
+app.use("/uploads", express.static(uploadsDir));
 
 // PostgreSQL connection (Prisma) health check
 (async () => {

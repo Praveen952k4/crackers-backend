@@ -11,9 +11,12 @@ const ensureDirectoryExists = (dirPath) => {
 
 // Configure storage for different upload types
 const createStorage = (uploadPath) => {
+  // Use UPLOADS_DIR env variable or fallback to local uploads folder
+  const baseUploadsDir =
+    process.env.UPLOADS_DIR || path.join(__dirname, "..", "uploads");
   return multer.diskStorage({
     destination: (req, file, cb) => {
-      const fullPath = path.join(__dirname, "..", "uploads", uploadPath);
+      const fullPath = path.join(baseUploadsDir, uploadPath);
       ensureDirectoryExists(fullPath);
       cb(null, fullPath);
     },
@@ -75,7 +78,13 @@ const getImageUrl = (req, filename, type = "products") => {
 // Helper function to delete an image file
 const deleteImage = (imagePath) => {
   try {
-    const fullPath = path.join(__dirname, "..", imagePath);
+    // Use UPLOADS_DIR env variable or fallback to local uploads folder
+    const baseUploadsDir =
+      process.env.UPLOADS_DIR || path.join(__dirname, "..", "uploads");
+    const fullPath = path.join(
+      baseUploadsDir,
+      imagePath.replace(/^uploads[\/]/, "")
+    );
     if (fs.existsSync(fullPath)) {
       fs.unlinkSync(fullPath);
       return true;
