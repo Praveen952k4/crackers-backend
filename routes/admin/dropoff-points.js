@@ -95,23 +95,75 @@ router.get("/:id", auth, requireAdmin, async (req, res) => {
   }
 });
 
-// Create a new dropoff point
+// Create a new dropoff point (or multiple dropoff points)
 router.post("/", auth, requireAdmin, async (req, res) => {
   try {
     const { name, district, state } = req.body;
 
-    const dropoffPoint = await prisma.dropoffPoint.create({
-      data: {
-        name,
+    // Validate required fields
+    if (!name || !district || !state) {
+      return res.status(400).json({
+        message: "Name, district, and state are required",
+      });
+    }
+
+    // Check if name is an array (bulk creation) or a single string
+    if (Array.isArray(name)) {
+      // Bulk creation for multiple dropoff points
+      if (name.length === 0) {
+        return res.status(400).json({
+          message: "At least one name is required for bulk creation",
+        });
+      }
+
+      // Validate that all names are strings and not empty
+      const invalidNames = name.filter(
+        (n) => typeof n !== "string" || n.trim() === ""
+      );
+      if (invalidNames.length > 0) {
+        return res.status(400).json({
+          message: "All names must be non-empty strings",
+        });
+      }
+
+      // Create data array for bulk insertion
+      const dropoffPointsData = name.map((pointName) => ({
+        name: pointName.trim(),
         district,
         state,
-      },
-    });
+      }));
 
-    res.status(201).json({
-      message: "Dropoff point created successfully",
-      dropoffPoint,
-    });
+      // Use transaction to ensure all or none are created
+      const dropoffPoints = await prisma.$transaction(
+        dropoffPointsData.map((data) => prisma.dropoffPoint.create({ data }))
+      );
+
+      res.status(201).json({
+        message: `${dropoffPoints.length} dropoff points created successfully`,
+        dropoffPoints,
+        count: dropoffPoints.length,
+      });
+    } else {
+      // Single dropoff point creation
+      if (typeof name !== "string" || name.trim() === "") {
+        return res.status(400).json({
+          message: "Name must be a non-empty string",
+        });
+      }
+
+      const dropoffPoint = await prisma.dropoffPoint.create({
+        data: {
+          name: name.trim(),
+          district,
+          state,
+        },
+      });
+
+      res.status(201).json({
+        message: "Dropoff point created successfully",
+        dropoffPoint,
+      });
+    }
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }

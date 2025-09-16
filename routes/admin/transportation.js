@@ -593,6 +593,7 @@ router.get(
                   select: {
                     shopName: true,
                     shopAddress: true,
+                    brandsProvided: true,
                   },
                 },
               },
@@ -641,6 +642,8 @@ router.get(
           shopName: order.supplier?.supplier?.shopName || "Unknown Shop",
           shopAddress:
             order.supplier?.supplier?.shopAddress || "Unknown Address",
+          brands: order.supplier?.supplier?.brandsProvided || [],
+          brandsProvided: order.supplier?.supplier?.brandsProvided || [],
         },
         customerInfo: {
           name: order.customerName,
@@ -856,6 +859,7 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
               select: {
                 shopName: true,
                 shopAddress: true,
+                brandsProvided: true,
               },
             },
           },
@@ -1266,6 +1270,7 @@ router.get("/deliveries/:deliveryId", auth, requireAdmin, async (req, res) => {
                   select: {
                     id: true,
                     shopName: true,
+                    brandsProvided: true,
                   },
                 },
               },

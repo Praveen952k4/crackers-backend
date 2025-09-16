@@ -114,11 +114,41 @@ router.put("/profile", auth, requireTransporter, async (req, res) => {
 // Get assigned deliveries
 router.get("/deliveries", auth, requireTransporter, async (req, res) => {
   try {
-    const { page = 1, limit = 10, status } = req.query;
+    const {
+      page = 1,
+      limit = 10,
+      status,
+      orderCode,
+      paymentStatus,
+      paymentMode,
+    } = req.query;
 
     // Validate page and limit
     const pageNum = Math.max(1, parseInt(page));
     const limitNum = Math.min(50, Math.max(1, parseInt(limit))); // Max 50 items per page
+
+    // Build order filters
+    const orderFilters = {};
+
+    // Filter by order code (partial match)
+    if (orderCode) {
+      orderFilters.orderCode = {
+        contains: orderCode,
+      };
+    }
+
+    // Filter by payment status
+    if (
+      paymentStatus &&
+      ["pending", "paid", "failed"].includes(paymentStatus)
+    ) {
+      orderFilters.paymentStatus = paymentStatus;
+    }
+
+    // Filter by payment mode
+    if (paymentMode && ["COD", "UPI"].includes(paymentMode)) {
+      orderFilters.paymentMode = paymentMode;
+    }
 
     const where = {
       transporterUserId: req.user.userId,
@@ -126,6 +156,8 @@ router.get("/deliveries", auth, requireTransporter, async (req, res) => {
       ["assigned", "in_transit", "delivered", "cancelled"].includes(status)
         ? { status }
         : {}),
+      // Add order filters if any exist
+      ...(Object.keys(orderFilters).length > 0 ? { order: orderFilters } : {}),
     };
 
     const [deliveries, total] = await Promise.all([
@@ -148,8 +180,8 @@ router.get("/deliveries", auth, requireTransporter, async (req, res) => {
                   email: true,
                   name: true,
                   phoneNumber: true,
-                }
-              }
+                },
+              },
             },
           },
           dropoffPoint: {

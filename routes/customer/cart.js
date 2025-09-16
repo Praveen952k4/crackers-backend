@@ -1016,7 +1016,8 @@ router.get("/available-suppliers", auth, requireCustomer, async (req, res) => {
           shopAddress: supplier.shopAddress,
           activeYears: supplier.activeYears,
           brands: supplier.brands,
-          offers: supplier.offers, // 👈 add here
+          brandsProvided: supplier.brands, // Same as brands for API consistency
+          offers: supplier.offers,
         };
       })
       .sort((a, b) => a.totalPrice - b.totalPrice); // Sort by lowest price first
