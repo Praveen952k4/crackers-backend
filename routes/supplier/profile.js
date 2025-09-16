@@ -26,6 +26,7 @@ router.get("/", auth, requireSupplier, async (req, res) => {
       shopAddress: user.supplier.shopAddress,
       activeYears: user.supplier.activeYears,
       brandsProvided: user.supplier.brandsProvided,
+      offers: user.supplier.offers,
     };
 
     res.json(profile);
@@ -37,7 +38,7 @@ router.get("/", auth, requireSupplier, async (req, res) => {
 // Update supplier profile
 router.put("/", auth, requireSupplier, async (req, res) => {
   try {
-    const { name, shopName, shopAddress, activeYears, brandsProvided } =
+    const { name, shopName, shopAddress, activeYears, brandsProvided, offers } =
       req.body;
 
     // Update user basic info
@@ -57,6 +58,7 @@ router.put("/", auth, requireSupplier, async (req, res) => {
         shopAddress,
         activeYears,
         brandsProvided,
+        offers,
       },
     });
 

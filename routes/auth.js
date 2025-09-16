@@ -447,6 +447,7 @@ router.post("/register", async (req, res) => {
           shopAddress: "", // To be filled later
           activeYears: 0,
           brandsProvided: [],
+          offers: [],
         },
       });
     } else if (userRole === "transporter") {
