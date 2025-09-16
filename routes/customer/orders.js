@@ -261,6 +261,111 @@ router.get("/:orderId/invoice", auth, requireCustomer, async (req, res) => {
   }
 });
 
+// Cancel order endpoint
+router.patch("/:orderId/cancel", auth, requireCustomer, async (req, res) => {
+  try {
+    const { orderId } = req.params;
+
+    // First, find the order and check if it belongs to the customer
+    const order = await prisma.order.findUnique({
+      where: {
+        id: orderId,
+        customerUserId: req.user.userId,
+      },
+      select: {
+        id: true,
+        orderCode: true,
+        status: true,
+        paymentStatus: true,
+        totalAmount: true,
+        createdAt: true,
+        delivery: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    // Check if the order can be cancelled
+    // Orders can only be cancelled if they are in 'pending' or 'confirmed' status
+    // Once packed, dispatched, delivered, or already cancelled, they cannot be cancelled
+    if (!["pending", "confirmed"].includes(order.status)) {
+      return res.status(400).json({
+        message: `Order cannot be cancelled. Current status: ${order.status}`,
+        allowedStatuses: ["pending", "confirmed"],
+        currentStatus: order.status,
+      });
+    }
+
+    // Begin transaction to cancel the order
+    const result = await prisma.$transaction(async (prisma) => {
+      // Update order status to cancelled
+      const cancelledOrder = await prisma.order.update({
+        where: { id: orderId },
+        data: {
+          status: "cancelled",
+          updatedAt: new Date(),
+        },
+        include: {
+          items: {
+            include: {
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  image: true,
+                },
+              },
+            },
+          },
+          dropoffPoint: {
+            select: {
+              name: true,
+              district: true,
+              state: true,
+            },
+          },
+        },
+      });
+
+      // If there's an associated delivery, cancel it as well
+      if (order.delivery) {
+        await prisma.delivery.update({
+          where: { id: order.delivery.id },
+          data: {
+            status: "cancelled",
+            updatedAt: new Date(),
+          },
+        });
+      }
+
+      return cancelledOrder;
+    });
+
+    res.json({
+      message: "Order cancelled successfully",
+      order: result,
+      cancellationDetails: {
+        originalStatus: order.status,
+        cancelledAt: new Date(),
+        refundEligible: order.paymentStatus === "paid",
+      },
+    });
+  } catch (error) {
+    console.error("Error cancelling order:", error);
+    res.status(500).json({
+      message: "Error cancelling order",
+      error: error.message,
+    });
+  }
+});
+
 // Redirect to cart checkout endpoint
 router.post("/checkout", auth, requireCustomer, (req, res) => {
   // Redirect to the new cart checkout endpoint

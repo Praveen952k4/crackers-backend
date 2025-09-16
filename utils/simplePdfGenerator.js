@@ -237,7 +237,7 @@ class SimplePDFGenerator {
     // Add delivery charge
     yPos += 15;
     doc
-      .text("Delivery Charge:", totalBoxX + 10, yPos)
+      .text("Handling Fees:", totalBoxX + 10, yPos)
       .text(
         `₹ ${(order.deliveryCharge || 0).toFixed(2)}`,
         totalBoxX + totalBoxWidth - 80,
