@@ -7,19 +7,15 @@ const router = express.Router();
 // Get all dropoff points
 router.get("/", auth, requireAdmin, async (req, res) => {
   try {
-    const { status, city, search } = req.query;
+    const { status, district, search } = req.query;
     const where = {
-      ...(status ? { status } : {}),
-      ...(city ? { city: { contains: city } } : {}),
+      ...(district ? { district: { contains: district } } : {}),
       ...(search
         ? {
             OR: [
               { name: { contains: search } },
-              { address: { contains: search } },
-              { landmark: { contains: search } },
-              { city: { contains: search } },
+              { district: { contains: search } },
               { state: { contains: search } },
-              { pincode: { contains: search } },
             ],
           }
         : {}),
@@ -102,29 +98,13 @@ router.get("/:id", auth, requireAdmin, async (req, res) => {
 // Create a new dropoff point
 router.post("/", auth, requireAdmin, async (req, res) => {
   try {
-    const {
-      name,
-      address,
-      landmark,
-      city,
-      state,
-      pincode,
-      contactNumber,
-      coordinates,
-      status,
-    } = req.body;
+    const { name, district, state } = req.body;
 
     const dropoffPoint = await prisma.dropoffPoint.create({
       data: {
         name,
-        address,
-        landmark,
-        city,
+        district,
         state,
-        pincode,
-        contactNumber,
-        coordinates,
-        status: status ? "active" : "inactive",
       },
     });
 
@@ -140,32 +120,14 @@ router.post("/", auth, requireAdmin, async (req, res) => {
 // Update a dropoff point
 router.put("/:id", auth, requireAdmin, async (req, res) => {
   try {
-    const {
-      name,
-      address,
-      landmark,
-      city,
-      state,
-      pincode,
-      contactNumber,
-      coordinates,
-      status,
-      isActive,
-    } = req.body;
+    const { name, district, state } = req.body;
 
     const dropoffPoint = await prisma.dropoffPoint.update({
       where: { id: req.params.id },
       data: {
         name,
-        address,
-        landmark,
-        city,
+        district,
         state,
-        pincode,
-        contactNumber,
-        coordinates,
-        status: status ? "active" : "inactive",
-        isActive: status,
       },
     });
 

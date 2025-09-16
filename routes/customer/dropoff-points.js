@@ -7,13 +7,10 @@ const router = express.Router();
 // Get available dropoff points
 router.get("/", auth, requireCustomer, async (req, res) => {
   try {
-    const { city, pincode } = req.query;
+    const { district } = req.query;
 
     const where = {
-      isActive: true,
-      status: "active",
-      ...(city ? { city: { contains: city } } : {}),
-      ...(pincode ? { pincode: { contains: pincode } } : {}),
+      ...(district ? { district: { contains: district } } : {}),
     };
 
     const dropoffPoints = await prisma.dropoffPoint.findMany({
@@ -21,12 +18,8 @@ router.get("/", auth, requireCustomer, async (req, res) => {
       select: {
         id: true,
         name: true,
-        address: true,
-        landmark: true,
-        city: true,
+        district: true,
         state: true,
-        pincode: true,
-        contactNumber: true,
         transporters: {
           where: {
             isActive: true,
@@ -58,19 +51,12 @@ router.get("/:id", auth, requireCustomer, async (req, res) => {
     const dropoffPoint = await prisma.dropoffPoint.findUnique({
       where: {
         id: req.params.id,
-        isActive: true,
-        status: "active",
       },
       select: {
         id: true,
         name: true,
-        address: true,
-        landmark: true,
-        city: true,
+        district: true,
         state: true,
-        pincode: true,
-        contactNumber: true,
-        coordinates: true,
         transporters: {
           where: {
             isActive: true,
@@ -94,9 +80,7 @@ router.get("/:id", auth, requireCustomer, async (req, res) => {
     });
 
     if (!dropoffPoint) {
-      return res
-        .status(404)
-        .json({ message: "Dropoff point not found or not active" });
+      return res.status(404).json({ message: "Dropoff point not found" });
     }
 
     res.json(dropoffPoint);

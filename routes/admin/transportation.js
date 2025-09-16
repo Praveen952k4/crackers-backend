@@ -70,11 +70,8 @@ router.get("/transporters", auth, requireAdmin, async (req, res) => {
                   select: {
                     id: true,
                     name: true,
-                    address: true,
-                    city: true,
+                    district: true,
                     state: true,
-                    pincode: true,
-                    status: true,
                   },
                 },
               },
@@ -284,11 +281,8 @@ router.post("/transporters", auth, requireAdmin, async (req, res) => {
                   select: {
                     id: true,
                     name: true,
-                    address: true,
-                    city: true,
+                    district: true,
                     state: true,
-                    pincode: true,
-                    status: true,
                   },
                 },
               },
@@ -391,13 +385,12 @@ router.post(
         const validDropoffPoints = await prisma.dropoffPoint.findMany({
           where: {
             id: { in: dropoffPointIds },
-            isActive: true,
           },
         });
 
         if (validDropoffPoints.length !== dropoffPointIds.length) {
           return res.status(400).json({
-            message: "One or more dropoff points are invalid or inactive",
+            message: "One or more dropoff points are invalid",
           });
         }
       }
@@ -484,11 +477,8 @@ router.post(
                     select: {
                       id: true,
                       name: true,
-                      address: true,
-                      city: true,
+                      district: true,
                       state: true,
-                      pincode: true,
-                      status: true,
                     },
                   },
                 },
@@ -611,11 +601,8 @@ router.get(
               select: {
                 id: true,
                 name: true,
-                address: true,
-                city: true,
+                district: true,
                 state: true,
-                pincode: true,
-                contactNumber: true,
               },
             },
             items: {
@@ -798,11 +785,8 @@ router.get("/deliveries", auth, requireAdmin, async (req, res) => {
             select: {
               id: true,
               name: true,
-              address: true,
-              city: true,
+              district: true,
               state: true,
-              pincode: true,
-              contactNumber: true,
             },
           },
         },
@@ -880,10 +864,8 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
           select: {
             id: true,
             name: true,
-            address: true,
-            city: true,
+            district: true,
             state: true,
-            pincode: true,
           },
         },
       },
@@ -962,7 +944,7 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
     }
 
     const orderDropoffPoint = existingOrder.dropoffPoint;
-    const destination = `${orderDropoffPoint.name}, ${orderDropoffPoint.address}, ${orderDropoffPoint.city}, ${orderDropoffPoint.state} - ${orderDropoffPoint.pincode}`;
+    const destination = `${orderDropoffPoint.name}, ${orderDropoffPoint.district}, ${orderDropoffPoint.state}`;
     const dropoffPointId = existingOrder.dropoffPointId;
 
     // // Verify transporter is assigned to this dropoff point
@@ -1035,11 +1017,8 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
               select: {
                 id: true,
                 name: true,
-                address: true,
-                city: true,
+                district: true,
                 state: true,
-                pincode: true,
-                contactNumber: true,
               },
             },
           },
@@ -1090,11 +1069,8 @@ router.post("/deliveries", auth, requireAdmin, async (req, res) => {
               select: {
                 id: true,
                 name: true,
-                address: true,
-                city: true,
+                district: true,
                 state: true,
-                pincode: true,
-                contactNumber: true,
               },
             },
           },
@@ -1246,11 +1222,8 @@ router.patch(
               select: {
                 id: true,
                 name: true,
-                address: true,
-                city: true,
+                district: true,
                 state: true,
-                pincode: true,
-                contactNumber: true,
               },
             },
           },
@@ -1319,13 +1292,8 @@ router.get("/deliveries/:deliveryId", auth, requireAdmin, async (req, res) => {
           select: {
             id: true,
             name: true,
-            address: true,
-            landmark: true,
-            city: true,
+            district: true,
             state: true,
-            pincode: true,
-            contactNumber: true,
-            coordinates: true,
           },
         },
       },

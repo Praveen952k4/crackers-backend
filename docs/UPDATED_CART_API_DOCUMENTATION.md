@@ -90,12 +90,8 @@ Get customer's cart with all items and metadata.
     "dropoffPoint": {
       "id": "64f8a1b2c3d4e5f6a7b8c9d4",
       "name": "Central Pickup Location",
-      "address": "456 Center St, City",
-      "city": "Mumbai",
-      "state": "Maharashtra",
-      "pincode": "400001",
-      "contactNumber": "9876543210",
-      "status": "active"
+      "district": "Mumbai",
+      "state": "Maharashtra"
     }
   }
 }

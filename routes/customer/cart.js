@@ -521,10 +521,8 @@ router.post("/set-dropoff", auth, requireCustomer, async (req, res) => {
       where: { id: dropoffPointId },
     });
 
-    if (!dropoffPoint || !dropoffPoint.isActive)
-      return res
-        .status(404)
-        .json({ message: "Dropoff point not found or inactive" });
+    if (!dropoffPoint)
+      return res.status(404).json({ message: "Dropoff point not found" });
 
     // Get or create cart
     const cart = await getOrCreateCart(customer.id);

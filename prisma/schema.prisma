@@ -68,23 +68,16 @@ model Transporter {
 }
 
 model DropoffPoint {
-  id            String                    @id @default(uuid())
-  name          String
-  address       String
-  landmark      String?
-  city          String
-  state         String
-  pincode       String
-  contactNumber String?
-  coordinates   Json?
-  status        DropoffPointStatus        @default(active)
-  isActive      Boolean                   @default(true)
-  createdAt     DateTime                  @default(now())
-  updatedAt     DateTime                  @updatedAt
-  carts         Cart[]
-  deliveries    Delivery[]
-  orders        Order[]
-  transporters  TransporterDropoffPoint[]
+  id           String                    @id @default(uuid())
+  name         String
+  district     String
+  state        String
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  carts        Cart[]
+  deliveries   Delivery[]
+  orders       Order[]
+  transporters TransporterDropoffPoint[]
 }
 
 model TransporterDropoffPoint {
@@ -364,12 +357,6 @@ enum ContactStatus {
   read
   replied
   closed
-}
-
-enum DropoffPointStatus {
-  active
-  inactive
-  maintenance
 }
 
 enum NoticeStatus {

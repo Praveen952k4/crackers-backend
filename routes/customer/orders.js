@@ -145,11 +145,8 @@ router.get(
           dropoffPoint: {
             select: {
               name: true,
-              address: true,
-              city: true,
+              district: true,
               state: true,
-              pincode: true,
-              contactNumber: true,
             },
           },
         },
@@ -223,11 +220,8 @@ router.get("/:orderId/invoice", auth, requireCustomer, async (req, res) => {
         dropoffPoint: {
           select: {
             name: true,
-            address: true,
-            city: true,
+            district: true,
             state: true,
-            pincode: true,
-            contactNumber: true,
           },
         },
       },

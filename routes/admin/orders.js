@@ -134,11 +134,8 @@ router.get("/:orderId/invoice", auth, requireAdmin, async (req, res) => {
         dropoffPoint: {
           select: {
             name: true,
-            address: true,
-            city: true,
+            district: true,
             state: true,
-            pincode: true,
-            contactNumber: true,
           },
         },
         customer: {
