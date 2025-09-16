@@ -200,7 +200,9 @@ router.put("/:supplierId", auth, requireAdmin, async (req, res) => {
           shopAddress,
           activeYears:
             activeYears !== undefined ? parseInt(activeYears) : undefined,
-          brandsProvided: Array.isArray(brandsProvided) ? brandsProvided : undefined,
+          brandsProvided: Array.isArray(brandsProvided)
+            ? brandsProvided
+            : undefined,
           offers: Array.isArray(offers) ? offers : undefined,
         },
       });
