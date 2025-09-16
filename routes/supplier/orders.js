@@ -42,6 +42,7 @@ router.get("/", auth, requireSupplier, async (req, res) => {
                   name: true,
                   image: true,
                   originalMRP: true,
+                  sellingPrice: true,
                   productCategory: {
                     select: {
                       id: true,
@@ -281,6 +282,7 @@ router.get("/:orderId/invoice", auth, requireSupplier, async (req, res) => {
                   },
                 },
                 originalMRP: true,
+                sellingPrice: true,
               },
             },
             supplier: {

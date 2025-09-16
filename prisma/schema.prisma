@@ -44,10 +44,10 @@ model Supplier {
   shopName       String
   shopAddress    String
   activeYears    Int
-  brandsProvided Json
+  brandsProvided String          @db.LongText
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
-  offers         Json
+  offers         String          @db.LongText
   shopQuality    String?
   rating         Float?
   orders         OrderItem[]
@@ -70,10 +70,10 @@ model Transporter {
 model DropoffPoint {
   id           String                    @id @default(uuid())
   name         String
-  district     String
   state        String
   createdAt    DateTime                  @default(now())
   updatedAt    DateTime                  @updatedAt
+  district     String
   carts        Cart[]
   deliveries   Delivery[]
   orders       Order[]
@@ -90,6 +90,7 @@ model TransporterDropoffPoint {
   transporter    Transporter  @relation(fields: [transporterId], references: [id])
 
   @@unique([transporterId, dropoffPointId])
+  @@index([dropoffPointId], map: "TransporterDropoffPoint_dropoffPointId_fkey")
 }
 
 model OtpCode {
@@ -115,6 +116,7 @@ model Product {
   name            String
   description     String?
   originalMRP     Float
+  sellingPrice    Float?           // Optional selling price field
   isActive        Boolean          @default(true)
   image           String?
   youtubeUrl      String?
@@ -126,6 +128,8 @@ model Product {
   orderItems      OrderItem[]
   productCategory ProductCategory? @relation(fields: [categoryId], references: [id])
   supplierPrices  SupplierPrice[]
+
+  @@index([categoryId], map: "Product_categoryId_fkey")
 }
 
 model ProductCategory {
@@ -150,6 +154,7 @@ model SupplierPrice {
   supplier    Supplier @relation(fields: [supplierId], references: [id])
 
   @@unique([productId, supplierId])
+  @@index([supplierId], map: "SupplierPrice_supplierId_fkey")
 }
 
 model Order {
@@ -174,12 +179,16 @@ model Order {
   supplierUserId   String
   dropoffPointId   String?
   paymentMode      PaymentMode?
-  numberOfCartons  Int?          // Number of cartons set by supplier when packing
+  numberOfCartons  Int?
   delivery         Delivery?
   customer         User          @relation("OrderCustomer", fields: [customerUserId], references: [id])
   dropoffPoint     DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
   supplier         User          @relation("OrderSupplier", fields: [supplierUserId], references: [id])
   items            OrderItem[]
+
+  @@index([customerUserId], map: "Order_customerUserId_fkey")
+  @@index([dropoffPointId], map: "Order_dropoffPointId_fkey")
+  @@index([supplierUserId], map: "Order_supplierUserId_fkey")
 }
 
 model OrderItem {
@@ -192,6 +201,10 @@ model OrderItem {
   order      Order    @relation(fields: [orderId], references: [id])
   product    Product  @relation(fields: [productId], references: [id])
   supplier   Supplier @relation(fields: [supplierId], references: [id])
+
+  @@index([orderId], map: "OrderItem_orderId_fkey")
+  @@index([productId], map: "OrderItem_productId_fkey")
+  @@index([supplierId], map: "OrderItem_supplierId_fkey")
 }
 
 model Delivery {
@@ -213,6 +226,9 @@ model Delivery {
   dropoffPoint          DropoffPoint?  @relation(fields: [dropoffPointId], references: [id])
   order                 Order          @relation(fields: [orderId], references: [id])
   transporter           User?          @relation("DeliveryAssignedTransporter", fields: [transporterUserId], references: [id])
+
+  @@index([dropoffPointId], map: "Delivery_dropoffPointId_fkey")
+  @@index([transporterUserId], map: "Delivery_transporterUserId_fkey")
 }
 
 model Coupon {
@@ -232,6 +248,8 @@ model Coupon {
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   createdBy      User?              @relation("CouponCreatedBy", fields: [createdById], references: [id])
+
+  @@index([createdById], map: "Coupon_createdById_fkey")
 }
 
 model Contact {
@@ -248,6 +266,8 @@ model Contact {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   repliedBy   User?         @relation("ContactRepliedBy", fields: [repliedById], references: [id])
+
+  @@index([repliedById], map: "Contact_repliedById_fkey")
 }
 
 model Cart {
@@ -265,6 +285,9 @@ model Cart {
   dropoffPoint       DropoffPoint? @relation(fields: [dropoffPointId], references: [id])
   selectedSupplier   User?         @relation("CartSelectedSupplier", fields: [selectedSupplierId], references: [id])
   items              CartItem[]
+
+  @@index([dropoffPointId], map: "Cart_dropoffPointId_fkey")
+  @@index([selectedSupplierId], map: "Cart_selectedSupplierId_fkey")
 }
 
 model CartItem {
@@ -279,6 +302,7 @@ model CartItem {
   product   Product  @relation(fields: [productId], references: [id])
 
   @@unique([cartId, productId])
+  @@index([productId], map: "CartItem_productId_fkey")
 }
 
 model Notice {
@@ -301,16 +325,16 @@ model playing_with_neon {
 }
 
 model AdminSettings {
-  id               String   @id @default(uuid())
-  settingKey       String   @unique
-  settingValue     String
-  description      String?
-  dataType         String   @default("string") // string, number, boolean
-  isActive         Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  createdBy        String?
-  updatedBy        String?
+  id           String   @id @default(uuid())
+  settingKey   String   @unique
+  settingValue String
+  description  String?
+  dataType     String   @default("string")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  createdBy    String?
+  updatedBy    String?
 }
 
 enum Role {

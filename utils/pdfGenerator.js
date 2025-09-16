@@ -183,6 +183,7 @@ class PDFGenerator {
         description: item.product.description,
         image: item.product.image,
         originalMRP: item.product.originalMRP,
+        sellingPrice: item.product.sellingPrice,
         productCategory: item.product.productCategory || { name: "N/A" },
       },
       supplier: {

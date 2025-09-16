@@ -58,6 +58,7 @@ router.get("/categories/:id", auth, requireAdmin, async (req, res) => {
             name: true,
             image: true,
             originalMRP: true,
+            sellingPrice: true,
             isActive: true,
           },
         },
@@ -291,7 +292,10 @@ router.get("/", auth, requireAdmin, async (req, res) => {
     // Configure sorting based on sortBy parameter
     const orderBy =
       sortBy === "price"
-        ? { originalMRP: sortOrder === "desc" ? "desc" : "asc" }
+        ? [
+            { sellingPrice: sortOrder === "desc" ? "desc" : "asc" },
+            { originalMRP: sortOrder === "desc" ? "desc" : "asc" },
+          ]
         : sortBy === "category"
         ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
         : sortBy === "name"
@@ -336,8 +340,15 @@ router.post(
   productImageUpload.single("image"), // Image is optional
   async (req, res) => {
     try {
-      const { name, categoryId, description, originalMRP, youtubeUrl, stock } =
-        req.body;
+      const {
+        name,
+        categoryId,
+        description,
+        originalMRP,
+        sellingPrice,
+        youtubeUrl,
+        stock,
+      } = req.body;
 
       // Validate required fields (image is NOT required)
       if (!name || !originalMRP) {
@@ -380,6 +391,7 @@ router.post(
           }),
           description,
           originalMRP: Number(originalMRP),
+          sellingPrice: sellingPrice ? Number(sellingPrice) : null,
           image: imageUrl, // Can be null if no image uploaded
           youtubeUrl,
           stock: stock ? Number(stock) : undefined,
@@ -420,6 +432,7 @@ router.put(
         categoryId,
         description,
         originalMRP,
+        sellingPrice,
         youtubeUrl,
         isActive,
         stock,
@@ -482,6 +495,12 @@ router.put(
           ...(categoryId === null && { productCategory: { disconnect: true } }),
           description,
           originalMRP: originalMRP ? Number(originalMRP) : undefined,
+          sellingPrice:
+            sellingPrice !== undefined
+              ? sellingPrice
+                ? Number(sellingPrice)
+                : null
+              : undefined,
           image: imageUrl, // Will be existing image or new image or null
           youtubeUrl,
           isActive,

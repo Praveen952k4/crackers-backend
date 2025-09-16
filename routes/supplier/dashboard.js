@@ -59,6 +59,7 @@ router.get("/", auth, requireSupplier, async (req, res) => {
                   id: true,
                   name: true,
                   originalMRP: true,
+                  sellingPrice: true,
                   productCategory: {
                     select: {
                       id: true,
@@ -112,7 +113,7 @@ router.get("/", auth, requireSupplier, async (req, res) => {
         product: {
           name: item.product.name,
           category: item.product.productCategory?.name,
-          price: item.product.originalMRP,
+          price: item.product.sellingPrice || item.product.originalMRP,
         },
       })),
       dropoffPoint: order.dropoffPoint,

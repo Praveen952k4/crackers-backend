@@ -59,6 +59,7 @@ Get customer's cart with all items and metadata.
           },
           "image": "premium-sparklers.jpg",
           "originalMRP": 129.99,
+          "sellingPrice": 99.99,
           "isActive": true,
           "stock": 100,
           "supplierPrices": [

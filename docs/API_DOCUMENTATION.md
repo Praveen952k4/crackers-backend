@@ -605,7 +605,8 @@ Compare vendors for selected products.
       "id": "64f8a1b2c3d4e5f6a7b8c9d1",
       "name": "Sky Rocket",
       "category": "rockets",
-      "originalMRP": 150
+      "originalMRP": 150,
+      "sellingPrice": 120
     },
     "vendors": [
       {
@@ -1570,6 +1571,7 @@ model Product {
   category     String
   description  String?
   originalMRP  Float
+  sellingPrice Float?
   isActive     Boolean   @default(true)
   image        String?
   youtubeUrl   String?

@@ -75,17 +75,30 @@ router.get("/", async (req, res) => {
         : {}),
       ...(minPrice || maxPrice
         ? {
-            originalMRP: {
-              gte: minPrice ? parseFloat(minPrice) : undefined,
-              lte: maxPrice ? parseFloat(maxPrice) : undefined,
-            },
+            OR: [
+              {
+                sellingPrice: {
+                  gte: minPrice ? parseFloat(minPrice) : undefined,
+                  lte: maxPrice ? parseFloat(maxPrice) : undefined,
+                },
+              },
+              {
+                originalMRP: {
+                  gte: minPrice ? parseFloat(minPrice) : undefined,
+                  lte: maxPrice ? parseFloat(maxPrice) : undefined,
+                },
+              },
+            ],
           }
         : {}),
     };
 
     const orderBy =
       sortBy === "price"
-        ? { originalMRP: sortOrder === "desc" ? "desc" : "asc" }
+        ? [
+            { sellingPrice: sortOrder === "desc" ? "desc" : "asc" },
+            { originalMRP: sortOrder === "desc" ? "desc" : "asc" },
+          ]
         : sortBy === "category"
         ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
         : { name: sortOrder === "desc" ? "desc" : "asc" };

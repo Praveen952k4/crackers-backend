@@ -84,6 +84,7 @@ router.get("/:orderId", auth, requireCustomer, async (req, res) => {
                   },
                 },
                 originalMRP: true,
+                sellingPrice: true,
               },
             },
             supplier: true,
@@ -129,6 +130,7 @@ router.get(
                     },
                   },
                   originalMRP: true,
+                  sellingPrice: true,
                 },
               },
               supplier: {
@@ -204,6 +206,7 @@ router.get("/:orderId/invoice", auth, requireCustomer, async (req, res) => {
                   },
                 },
                 originalMRP: true,
+                sellingPrice: true,
               },
             },
             supplier: {

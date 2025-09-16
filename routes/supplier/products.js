@@ -39,7 +39,10 @@ router.get("/", auth, requireSupplier, async (req, res) => {
     // Configure sorting based on sortBy parameter
     const orderBy =
       sortBy === "price"
-        ? { originalMRP: sortOrder === "desc" ? "desc" : "asc" }
+        ? [
+            { sellingPrice: sortOrder === "desc" ? "desc" : "asc" },
+            { originalMRP: sortOrder === "desc" ? "desc" : "asc" },
+          ]
         : sortBy === "category"
         ? { productCategory: { name: sortOrder === "desc" ? "desc" : "asc" } }
         : sortBy === "name"
