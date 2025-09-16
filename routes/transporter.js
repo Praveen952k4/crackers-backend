@@ -143,6 +143,13 @@ router.get("/deliveries", auth, requireTransporter, async (req, res) => {
               paymentStatus: true,
               totalAmount: true,
               createdAt: true,
+              supplier: {
+                select: {
+                  email: true,
+                  name: true,
+                  phoneNumber: true,
+                }
+              }
             },
           },
           dropoffPoint: {
