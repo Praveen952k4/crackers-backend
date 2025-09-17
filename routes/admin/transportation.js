@@ -499,6 +499,36 @@ router.post(
   }
 );
 
+// Transporter Delete
+router.delete("/transporters/:transporterId", auth, requireAdmin, async (req, res) => {
+  try {
+    const transporterId = req.params.transporterId;
+    const result = await prisma.$transaction(async (prismaTx) => {
+      
+      const transporter = await prismaTx.transporter.delete({
+        where: { id: transporterId },
+      });
+
+      const user = await prismaTx.user.delete({
+        where: { id: transporterId },
+      });
+      return { user, transporter };
+    });
+    res.json({
+      message: "Transporter deleted successfully",
+    });
+  } catch (error) {
+    
+    if (error.code === "P2003") {
+      return res.status(400).json({
+        message: "Cannot delete transporter: related records exist.",
+        error: error.message,
+      });
+    }
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
 // Get orders pending delivery assignment
 router.get(
   "/orders/pending-assignment",
